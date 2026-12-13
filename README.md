@@ -1,116 +1,103 @@
-# Wynncraft Live Character Dashboard (website)
+# Wynncraft Live Dashboard
 
-A website version of the Google Colab notebook. It shows one Wynncraft character:
-level, XP bar, the best grind spot near that level, and the next unfinished quest
-with its steps, coordinates and video guides. It refreshes every 30 seconds.
+A small website that reads your Wynncraft character and shows what to do next:
+your exact XP, the best grind spot near your level, and the next quest with its
+steps, coordinates and video guides. It updates every 30 seconds.
 
-## Use it
+It runs on your own computer. No account, no sign-up, no key.
 
-You run it on your own computer. It needs Bun and an internet connection.
+## What the page shows
 
-1. Press **Code** and then **Download ZIP** on the GitHub page.
-2. Unzip the folder.
-3. Install Bun from <https://bun.sh> if you do not have it.
-4. Windows: double-click `start.bat`. Other systems: run `bun server.js` in the
-   folder.
-5. Open <http://127.0.0.1:5173>, type your Wynncraft username, then press
+- **Your character**: class, combat level, total level.
+- **Exact XP**: the percentage of the current level, for example `8.10%`, plus the
+  XP you have, the XP left, and the percentage in plain numbers.
+- **What to do next**: three short steps in order — next quest, grind spot, XP left.
+- **Best grind spot**: a mob near your level, where it is, and the coordinates.
+- **Quest walkthrough**: every quest in the game, with the steps, the coordinates for
+  each step, and three video guides from YouTube.
+- **Quest spot**: when a quest has no step list, the page shows where the quest is
+  located instead.
+
+## Quick start
+
+You need [Bun](https://bun.sh) and an internet connection.
+
+**Windows**
+
+1. Press **Code**, then **Download ZIP**, and unzip the folder.
+2. Double-click `start.bat`.
+3. The browser opens <http://127.0.0.1:5173>. Type your username and press
    **Start Dashboard**.
 
-## Report a bug
-
-Found a bug? Open an issue on GitHub:
-
-<https://github.com/Blockmaster45/wynncraft-dashboard/issues/new/choose>
-
-The form asks what went wrong, the steps to repeat it, and which part of the page
-is wrong. Add a screenshot on the GitHub page if you can. Please say which part of
-the page shows the wrong number, and what your game shows.
-
-## Run
-
-**On Windows:** double-click `start.bat`. The browser opens the dashboard.
-Keep the server window open. Close it to stop the server.
-
-**Manual:**
+**macOS / Linux**
 
 ```bash
+git clone https://github.com/Blockmaster45/wynncraft-dashboard.git
 cd wynncraft-dashboard
-bun server.js
+./start.sh
 ```
 
-Then open <http://127.0.0.1:5173>.
+Or run `bun server.js` yourself. Then open <http://127.0.0.1:5173>.
 
+Keep the server window open while you use the page. Close it to stop the server.
 Use `bun server.js 8080` to pick another port.
 
-## Why a server
+## How it works
 
-The Wynncraft API (`api.wynncraft.com/v3`) sends no `Access-Control-Allow-Origin`
-header, so the browser blocks direct calls to it. The wiki and YouTube are read on
-the server as well, because the quest steps, coordinates and videos are not in any
-JSON API. `server.js` serves the page and adds these routes:
+`server.js` serves the page and also fetches the outside data. The browser cannot call
+the Wynncraft API directly, because that API sends no CORS header. The quest data and
+the videos are not in any JSON API either, so the server reads the wiki and YouTube.
 
 | Route | What it returns |
 | --- | --- |
-| `/api/v3/...` | Passes through to `api.wynncraft.com/v3/...` |
-| `/api/quests` | Every quest with name, level, starter NPC, location, length |
-| `/api/quest/<name>` | Quest steps, coordinates, wiki link and 3 YouTube videos |
+| `/api/v3/...` | Passed through to `api.wynncraft.com/v3/...` |
+| `/api/quests` | Every quest: name, level, starter NPC, location, length |
+| `/api/quest/<name>` | Steps, coordinates, wiki link and 3 YouTube videos |
 
-The wiki answer is parsed from `wynncraft.wiki.gg` and cached for one hour in memory.
-`/api/quests` comes from the quest table on the wiki "Quests" page. `/api/quest/<name>`
-comes from that quest's own page: the stage headings give the steps, `{{Location}}`
-templates and `[x, y, z]` text give the coordinates. Videos come from a YouTube search
-for "<quest name> Wynncraft quest guide"; only results with "Wynncraft" in the title
-are kept.
+- Quest steps and coordinates come from `wynncraft.wiki.gg`. The answer is cached for
+  one hour.
+- Videos come from a YouTube search for `"<quest name> Wynncraft quest guide"`. Only
+  results with "Wynncraft" in the title are kept.
+- XP needed per level comes from the wiki XP chart. The percentage is the API `xp`
+  field divided by that number, so it matches the green bar in the game.
 
 Because of the proxy, this site does not work on static hosting such as GitHub Pages.
-It needs a small Node or Bun server (any host that runs Bun, Node 18+, Deno or a proxy).
+It needs a small server, on your computer or on a host that runs Bun.
+
+## How exact the numbers are
+
+- **XP**: exact, using the wiki XP chart. If the game changes the chart in an update,
+  the number can be off until the chart is updated.
+- **API delay**: the Wynncraft API saves characters now and then, so it can run a few
+  minutes behind the game. The XP card shows this note.
+- **Quest coordinates**: the same numbers the wiki shows for each quest stage. The wiki
+  is written by players, so it can be behind a game update.
+- **Videos**: the top search results, not hand checked. `[OLD]` or `[OUTDATED]` in a
+  title means the video was made before a game update.
+- **XP per mob and the kill count**: estimates. The game does not publish mob XP.
+
+## Report a bug
+
+Open an issue: <https://github.com/Blockmaster45/wynncraft-dashboard/issues/new/choose>
+
+The form asks what went wrong, how to repeat it, and which part of the page is wrong.
+A screenshot helps. Say what your game shows as well, so the numbers can be compared.
 
 ## Files
 
-- `index.html` – page structure and the cards.
-- `style.css` – dark dashboard theme.
-- `app.js` – Wynncraft calls, grind spot table, 30 second refresh, quest card.
-- `server.js` – static files, API proxy, wiki parsing, YouTube search.
+| File | What it does |
+| --- | --- |
+| `index.html` | Page structure and the cards |
+| `style.css` | Dark theme |
+| `app.js` | Wynncraft calls, grind spot table, 30 second refresh, quest card |
+| `server.js` | Static files, API proxy, wiki parsing, YouTube search |
+| `start.bat` | Windows launcher |
+| `start.sh` | macOS and Linux launcher |
 
-## What changed from the notebook
+## Notes
 
-- `ipywidgets`, `display()` and `clear_output()` are replaced by normal HTML elements.
-- The blocking `threading.Timer` chain is replaced by a `setTimeout` chain with a live countdown.
-- The XP bar is exact. The API sends `xp` (XP earned inside the level) and `xpPercent`
-  as a whole number, so the page divides `xp` by the XP the wiki lists for that level
-  (for example level 61 needs 472,300 XP). It also shows the XP in the level and the
-  XP left.
-- The time zone is read from your browser, so the clock shows your own local time.
-- The Wynncraft API saves characters now and then, so its XP can be a few minutes behind
-  the game. The card shows that note. The next refresh picks up the new value
-  automatically.
-- Errors show in the status line under the controls, and the page keeps retrying.
-- Total Level from the API is now shown as well.
-- The hand written quest table is replaced by the live wiki quest list, so quests removed
-  from the game are not offered. The old table is only a fallback.
-- A "What to do next" panel sits above the cards. It shows three things in order:
-  the next quest, the best grind spot for your level, and how much XP you need for the next level.
-- The quest card has the steps, coordinates, a wiki link and video links.
-- Quests whose wiki page has no step list (for example Tower of Ascension) show the
-  coordinates of the quest area instead, taken from the wiki location page.
-- The quest card has a "Show quest" menu with every quest in the game, so you can read any
-  walkthrough. Pick "Auto: next unfinished quest" to go back to the automatic choice.
-  A quest you pick stays on screen when the dashboard refreshes.
-
-## How accurate the quest data is
-
-- Quest names, levels, starter NPC and location come from the wiki quest table.
-- Coordinates come from each quest page on the wiki. They are the same x/y/z numbers the
-  wiki shows for the quest stages, and objectives often include them in the text too.
-- The wiki is written by players, so it can lag behind a game update. When a page carries
-  the wiki "Removed" marker, the card shows a warning that the steps and videos can be old.
-- Videos are the top YouTube search results for the quest, not hand checked. Titles with
-  `[OLD]` or `[OUTDATED]` mean the video was made before a game update.
-- XP needed per level comes from the Wynncraft Wiki "Experience Points" chart. The
-  game can change this chart in an update, so a future patch can make it wrong again.
-- "Estimated XP per mob" and the kill count are estimates. The game pages do not list
-  mob XP, so these numbers come from the notebook and can be a few hundred XP off.
-  Grind spots are the notebook's own table.
-- Picked quests can be old: the wiki is written by players and lags behind game updates.
-- If a wiki request fails, the card falls back to the old quest table and the status line
-  shows the error.
+- The time zone comes from your browser, so the clock shows your own local time.
+- Bad responses are ignored, so an older request cannot overwrite a newer one.
+- If a wiki request fails, the quest card falls back to a built-in quest table and the
+  status line shows the error.
+- This project started as a Google Colab notebook.
