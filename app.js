@@ -1,7 +1,7 @@
 /* Wynncraft Live Character Dashboard - browser version of the Colab notebook. */
 
 const API = "/api/v3";
-const REFRESH_SECONDS = 30;
+const REFRESH_SECONDS = 10;
 
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 const TIME_ZONE_LABEL = TIME_ZONE.split("/").pop().replace(/_/g, " ");
