@@ -1,0 +1,902 @@
+/* Wynncraft Live Character Dashboard - browser version of the Colab notebook. */
+
+const API = "/api/v3";
+const REFRESH_SECONDS = 30;
+
+const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+const TIME_ZONE_LABEL = TIME_ZONE.split("/").pop().replace(/_/g, " ");
+
+/* Combat XP needed to go from one level to the next, from level 1 to 105.
+   Source: Wynncraft Wiki, "Experience Points" (XP chart after update 1.19). */
+const XP_TABLE = [
+  110, 190, 275, 385, 505, 645, 790, 940, 1100, 1370,
+  1570, 1800, 2090, 2400, 2720, 3100, 3600, 4150, 4800, 5300,
+  5900, 6750, 7750, 8900, 10200, 11650, 13300, 15200, 17150, 19600,
+  22100, 24900, 28000, 31500, 35500, 39900, 44700, 50000, 55800, 62000,
+  68800, 76400, 84700, 93800, 103800, 114800, 126800, 140000, 154500, 170300,
+  187600, 206500, 227000, 249500, 274000, 300500, 329500, 361000, 395000, 432200,
+  472300, 515800, 562800, 613700, 668600, 728000, 792000, 860000, 935000, 1040400,
+  1154400, 1282600, 1414800, 1567500, 1730400, 1837000, 1954800, 2077600, 2194400, 2325600,
+  2455000, 2645000, 2845000, 3141100, 3404710, 3782160, 4151400, 4604100, 5057300, 5533840,
+  6087120, 6685120, 7352800, 8080800, 8725600, 9578400, 10545600, 11585600, 12740000, 14418250,
+  16280000, 21196500, 23315500, 25649000, 249232940
+];
+
+const GRIND_SPOTS = [
+  { min: 1, max: 10, mob: "Zombies and Spiders", location: "Ragni / Nivla Woods", coords: [-718, -1580], scroll: "Ragni Scroll", xp: 100 },
+  { min: 11, max: 20, mob: "Skeletons", location: "Ancient Nemract", coords: [250, -1950], scroll: "Nemract Scroll", xp: 600 },
+  { min: 21, max: 30, mob: "Saint's Row Mobs", location: "Saint's Row Graveyard", coords: [300, -2075], scroll: "Nemract Scroll", xp: 1200 },
+  { min: 31, max: 40, mob: "Desert Scarabs", location: "Desert Scar", coords: [934, -2165], scroll: "Almuj Scroll", xp: 1800 },
+  { min: 41, max: 50, mob: "Hungry Wendigos", location: "Nesaak Wilderness", coords: [110, -800], scroll: "Nesaak Scroll", xp: 2500 },
+  { min: 51, max: 60, mob: "Frozen Iron Golems", location: "Ice Canyon", coords: [-150, -320], scroll: "Nesaak Scroll", xp: 850 },
+  { min: 61, max: 70, mob: "Dead Miners", location: "Dead Miner Cave", coords: [-664, -926], scroll: "Troms Scroll", xp: 1600 },
+  { min: 71, max: 80, mob: "Defiled and Flesh Mobs", location: "Defiled Cave", coords: [-580, -580], scroll: "Troms Scroll", xp: 3200 },
+  { min: 81, max: 90, mob: "Freezing Heights Mobs", location: "Freezing Heights", coords: [1500, -5430], scroll: "Cinfras Scroll", xp: 4500 },
+  { min: 91, max: 100, mob: "Demons", location: "Demon Cave", coords: [1400, -5060], scroll: "Cinfras Scroll", xp: 7000 },
+  { min: 101, max: 110, mob: "Frozen Fort Mobs", location: "Frozen Fort", coords: [1560, -4585], scroll: "Kandon-Beda Scroll", xp: 12000 },
+  { min: 111, max: 120, mob: "Endgame Mobs", location: "High-Level Corkus Areas", coords: [850, -4700], scroll: "Corkus Scroll", xp: 20000 }
+];
+
+/* Used only when the wiki quest list cannot be loaded. */
+const FALLBACK_QUESTS = [
+  { name: "The Tutorial", level: 1 },
+  { name: "Enzan's Brother", level: 5 },
+  { name: "Maltic's Well", level: 12 },
+  { name: "Sandy Scandal", level: 17 },
+  { name: "The Sewers of Ragni", level: 20 },
+  { name: "Creeper Infiltration", level: 24 },
+  { name: "Deja Vu", level: 28 },
+  { name: "The Lost", level: 32 },
+  { name: "Green Skinned Trouble", level: 37 },
+  { name: "An Iron Heart Part I", level: 42 },
+  { name: "An Iron Heart Part II", level: 49 },
+  { name: "The Passage", level: 55 },
+  { name: "Cluck Cluck", level: 61 },
+  { name: "The Fortuneteller", level: 65 },
+  { name: "The House of Twain", level: 70 },
+  { name: "From the Mountains", level: 75 },
+  { name: "A Hunter's Calling", level: 80 },
+  { name: "The Realm of Light", level: 85 },
+  { name: "The Envoy Part I", level: 90 },
+  { name: "The Envoy Part II", level: 95 },
+  { name: "The Qira Hive", level: 100 }
+];
+
+const el = (id) => document.getElementById(id);
+
+const ui = {
+  username: el("username"),
+  load: el("loadButton"),
+  menu: el("characterMenu"),
+  start: el("startButton"),
+  stop: el("stopButton"),
+  status: el("status"),
+  cards: {
+    username: el("charUsername"),
+    className: el("charClass"),
+    level: el("charLevel"),
+    total: el("charTotal"),
+    xpPercent: el("xpPercent"),
+    xpBar: el("xpBar"),
+    xpNow: el("xpNow"),
+    xpRemaining: el("xpRemaining"),
+    timeZone: el("timeZone"),
+    mobName: el("mobName"),
+    mobRange: el("mobRange"),
+    mobLocation: el("mobLocation"),
+    mobCoords: el("mobCoords"),
+    mobScroll: el("mobScroll"),
+    mobXp: el("mobXp"),
+    mobsNeeded: el("mobsNeeded"),
+    runState: el("runState"),
+    lastUpdated: el("lastUpdated"),
+    nextUpdate: el("nextUpdate"),
+    refreshRate: el("refreshRate")
+  },
+  next: {
+    questTitle: el("nextQuestTitle"),
+    questDetail: el("nextQuestDetail"),
+    grindTitle: el("nextGrindTitle"),
+    grindDetail: el("nextGrindDetail"),
+    levelTitle: el("nextLevelTitle"),
+    levelDetail: el("nextLevelDetail")
+  },
+  quest: {
+    input: el("questSearch"),
+    list: el("questList"),
+    name: el("questName"),
+    level: el("questLevel"),
+    npc: el("questNpc"),
+    where: el("questWhere"),
+    length: el("questLength"),
+    done: el("questDone"),
+    spot: el("questSpot"),
+    note: el("questNote"),
+    steps: el("questSteps"),
+    videos: el("questVideos"),
+    wiki: el("questWiki"),
+    youtube: el("questYouTube")
+  }
+};
+
+const state = {
+  username: "",
+  characters: {},
+  running: false,
+  refreshTimer: null,
+  tickTimer: null,
+  nextUpdateAt: 0,
+  questIndex: null,
+  questIndexError: "",
+  activeQuest: "",
+  questOverride: "",
+  questHighlight: 0,
+  questToken: 0,
+  loadToken: 0,
+  updateToken: 0
+};
+
+const AUTO_LABEL = "Auto: next unfinished quest";
+const ALL_QUESTS_DONE = "All quests completed";
+
+/* ---------- helpers ---------- */
+
+const numberFormat = new Intl.NumberFormat("en-US");
+
+function setStatus(text, kind) {
+  ui.status.textContent = text;
+  ui.status.className = "status" + (kind ? " " + kind : "");
+}
+
+function timeInZone(date) {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: TIME_ZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true
+  }).format(date);
+}
+
+async function apiGet(path) {
+  const response = await fetch(API + path, { cache: "no-store" });
+
+  if (!response.ok) {
+    const body = await response.text();
+    let detail = body;
+    try {
+      const data = JSON.parse(body);
+      detail = data.detail || data.error || body;
+    } catch {
+      /* the body is plain text */
+    }
+    throw new Error("API error " + response.status + ": " + String(detail).slice(0, 250));
+  }
+
+  return response.json();
+}
+
+async function localGet(path) {
+  const response = await fetch(path, { cache: "no-store" });
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok || data.error) {
+    throw new Error(data.error || "Request failed " + response.status);
+  }
+
+  return data;
+}
+
+function normalizeCharacters(data) {
+  if (Array.isArray(data)) {
+    const mapped = {};
+    data.forEach((character, index) => { mapped[String(index)] = character; });
+    return mapped;
+  }
+  if (data && typeof data === "object") {
+    if (data.characters && typeof data.characters === "object") {
+      return data.characters;
+    }
+    return data;
+  }
+  return {};
+}
+
+function cleanName(value) {
+  return String(value).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function getCompletedQuests(details) {
+  let quests = details.quests;
+  if (quests && !Array.isArray(quests) && typeof quests === "object") {
+    quests = Object.keys(quests);
+  }
+  if (!Array.isArray(quests)) return new Set();
+  return new Set(quests.map(cleanName));
+}
+
+/* The wiki list is used first, so levels and names match the current game. */
+function pickNextQuest(level, completed) {
+  const list = state.questIndex && state.questIndex.length ? state.questIndex : FALLBACK_QUESTS;
+  const pending = list.filter((quest) => !completed.has(cleanName(quest.name)));
+
+  if (pending.length === 0) {
+    return { name: ALL_QUESTS_DONE, level };
+  }
+
+  const sorted = pending.slice().sort((a, b) => a.level - b.level);
+  return sorted.find((quest) => quest.level >= level) || sorted[0];
+}
+
+/* Use the spot for the character's own level band. A spot with lower mobs
+   gives less XP, even when its listed value is higher. */
+function getBestMob(level) {
+  const fits = GRIND_SPOTS.filter((spot) => spot.min <= level && level <= spot.max);
+  if (fits.length) return fits[0];
+
+  const below = GRIND_SPOTS.filter((spot) => spot.min <= level);
+  if (below.length) return below[below.length - 1];
+
+  return GRIND_SPOTS[0];
+}
+
+/* XP needed to reach the next level. Null at the level cap. */
+function xpForLevel(level) {
+  const need = XP_TABLE[level - 1];
+  return Number.isFinite(need) && need > 0 ? need : null;
+}
+
+/* ---------- quest card ---------- */
+
+function questWikiUrl(name) {
+  return "https://wynncraft.wiki.gg/wiki/" + encodeURIComponent(String(name).replace(/ /g, "_"));
+}
+
+function questSearchUrl(name) {
+  return "https://www.youtube.com/results?search_query=" + encodeURIComponent(name + " Wynncraft quest guide");
+}
+
+function questByName(name) {
+  const list = state.questIndex && state.questIndex.length ? state.questIndex : FALLBACK_QUESTS;
+  return list.find((quest) => quest.name === name) || null;
+}
+
+function questOptions() {
+  const source = state.questIndex && state.questIndex.length ? state.questIndex : FALLBACK_QUESTS;
+  return source.slice().sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+}
+
+function questLabel() {
+  return state.questOverride || AUTO_LABEL;
+}
+
+function syncQuestInput() {
+  if (document.activeElement !== ui.quest.input) ui.quest.input.value = questLabel();
+}
+
+function fillQuestPicker() {
+  ui.quest.input.value = questLabel();
+}
+
+function highlightQuestItem(index) {
+  const items = ui.quest.list.children;
+  if (items.length === 0) return;
+
+  state.questHighlight = Math.max(0, Math.min(index, items.length - 1));
+
+  for (let i = 0; i < items.length; i += 1) {
+    items[i].classList.toggle("is-active", i === state.questHighlight);
+  }
+
+  items[state.questHighlight].scrollIntoView({ block: "nearest" });
+}
+
+function openQuestList() {
+  const raw = ui.quest.input.value;
+  const query = raw === AUTO_LABEL ? "" : raw.trim().toLowerCase();
+  const matches = questOptions().filter((quest) => !query || quest.name.toLowerCase().includes(query));
+
+  ui.quest.list.innerHTML = "";
+
+  const auto = document.createElement("li");
+  auto.className = "combo-item combo-auto";
+  auto.dataset.value = "";
+  auto.textContent = AUTO_LABEL;
+  auto.setAttribute("role", "option");
+  ui.quest.list.appendChild(auto);
+
+  for (const quest of matches.slice(0, 80)) {
+    const item = document.createElement("li");
+    item.className = "combo-item";
+    item.dataset.value = quest.name;
+    item.setAttribute("role", "option");
+
+    const label = document.createElement("span");
+    label.textContent = quest.name;
+
+    const level = document.createElement("span");
+    level.className = "combo-level";
+    level.textContent = "Lv " + quest.level;
+
+    item.append(label, level);
+    ui.quest.list.appendChild(item);
+  }
+
+  if (matches.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "combo-empty";
+    empty.textContent = "No quest has that name.";
+    ui.quest.list.appendChild(empty);
+  }
+
+  ui.quest.list.hidden = false;
+  ui.quest.input.setAttribute("aria-expanded", "true");
+  highlightQuestItem(matches.length === 0 ? 0 : 1);
+}
+
+function closeQuestList() {
+  ui.quest.list.hidden = true;
+  ui.quest.input.setAttribute("aria-expanded", "false");
+}
+
+function chooseQuest(name) {
+  state.questOverride = name;
+  ui.quest.input.value = name || AUTO_LABEL;
+  closeQuestList();
+  ui.quest.input.blur();
+
+  if (!name) {
+    state.activeQuest = "";
+    if (state.running) updateDashboard();
+    return;
+  }
+
+  const entry = questByName(name);
+  if (entry) showQuestSummary(entry);
+  loadQuestDetails(name, true);
+}
+
+function showQuestSummary(quest) {
+  ui.quest.name.textContent = quest.name;
+  ui.quest.level.textContent = quest.level ?? "—";
+  ui.quest.npc.textContent = quest.npc || "—";
+  ui.quest.where.textContent = [quest.location, quest.province].filter(Boolean).join(", ") || "—";
+  ui.quest.length.textContent = quest.length || "—";
+  ui.quest.wiki.href = questWikiUrl(quest.name);
+  ui.quest.youtube.href = questSearchUrl(quest.name);
+}
+
+const INLINE_COORDS = /\[\s*(-?\d+)\s*,\s*(-?\d+|\?)\s*,\s*(-?\d+)\s*\]/g;
+
+function nodeText(text) {
+  return document.createTextNode(text);
+}
+
+function renderStepLine(line) {
+  const p = document.createElement("p");
+  p.className = "step-line";
+
+  let last = 0;
+  for (const match of line.matchAll(INLINE_COORDS)) {
+    if (match.index > last) p.appendChild(nodeText(line.slice(last, match.index)));
+
+    const coord = document.createElement("code");
+    coord.className = "coord";
+    coord.textContent = "X " + match[1] + "  Y " + match[2] + "  Z " + match[3];
+    p.appendChild(coord);
+
+    last = match.index + match[0].length;
+  }
+
+  if (last < line.length) p.appendChild(nodeText(line.slice(last)));
+  return p;
+}
+
+function renderSpot(spot) {
+  if (!spot) {
+    ui.quest.spot.hidden = true;
+    ui.quest.spot.textContent = "";
+    return;
+  }
+
+  const label = document.createElement("span");
+  label.className = "quest-spot-label";
+  label.textContent = spot.place ? spot.place + " is at" : "The start is at";
+
+  const coord = document.createElement("code");
+  coord.className = "coord";
+  coord.textContent =
+    "X " + spot.x + (spot.y === null ? "" : "  Y " + spot.y) + "  Z " + spot.z;
+
+  ui.quest.spot.textContent = "";
+  ui.quest.spot.append(label, coord);
+  ui.quest.spot.hidden = false;
+}
+
+function renderSteps(data) {
+  const stages = data.stages || [];
+  ui.quest.steps.innerHTML = "";
+
+  if (stages.length === 0) {
+    const item = document.createElement("li");
+    item.className = "muted";
+    item.textContent = data.spot
+      ? "The wiki page for this quest has no stage list. Go to the location point above, then open the wiki page for the walkthrough."
+      : "The wiki page for this quest has no stage list. Open the wiki page for the walkthrough.";
+    ui.quest.steps.appendChild(item);
+    return;
+  }
+
+  for (const stage of stages) {
+    const item = document.createElement("li");
+    item.className = "step";
+
+    const header = document.createElement("div");
+    header.className = "step-head";
+
+    const badge = document.createElement("span");
+    badge.className = "step-badge";
+    badge.textContent = "Stage " + stage.stage;
+    header.appendChild(badge);
+
+    item.appendChild(header);
+
+    for (const line of stage.objectives) {
+      item.appendChild(renderStepLine(line));
+    }
+
+    for (const spot of stage.coordinates) {
+      const p = document.createElement("p");
+      p.className = "step-coords";
+
+      if (spot.place) {
+        const place = document.createElement("span");
+        place.className = "coord-place";
+        place.textContent = spot.place;
+        p.appendChild(place);
+      }
+
+      const coord = document.createElement("code");
+      coord.className = "coord";
+      coord.textContent =
+        "X " + spot.x + "  Y " + (spot.y === null ? "?" : spot.y) + "  Z " + spot.z;
+      p.appendChild(coord);
+
+      item.appendChild(p);
+    }
+
+    ui.quest.steps.appendChild(item);
+  }
+}
+
+function renderVideos(name, videos) {
+  ui.quest.videos.innerHTML = "";
+
+  if (!videos || videos.length === 0) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "No video list came back. Use the Search YouTube button.";
+    ui.quest.videos.appendChild(p);
+    return;
+  }
+
+  for (const video of videos) {
+    const link = document.createElement("a");
+    link.className = "video";
+    link.href = video.url;
+    link.target = "_blank";
+    link.rel = "noopener";
+
+    const image = document.createElement("img");
+    image.src = "https://i.ytimg.com/vi/" + video.id + "/mqdefault.jpg";
+    image.alt = "";
+    image.loading = "lazy";
+
+    const title = document.createElement("span");
+    title.textContent = video.title;
+
+    link.append(image, title);
+    ui.quest.videos.appendChild(link);
+  }
+}
+
+async function loadQuestDetails(name, force) {
+  if (!force && state.activeQuest === name) return;
+
+  if (name === ALL_QUESTS_DONE) {
+    state.activeQuest = name;
+    ui.quest.note.textContent = "";
+    renderSpot(null);
+    ui.quest.steps.innerHTML =
+      '<li class="muted">You have finished every quest on the wiki list. Pick a quest above to read its walkthrough again.</li>';
+    ui.quest.videos.innerHTML = '<p class="muted">Pick a quest to see the video guides.</p>';
+    return;
+  }
+
+  state.activeQuest = name;
+  const token = ++state.questToken;
+
+  ui.quest.note.textContent = "";
+  renderSpot(null);
+  ui.quest.steps.innerHTML = '<li class="muted">Loading the steps from the Wynncraft Wiki...</li>';
+  ui.quest.videos.innerHTML = '<p class="muted">Loading videos...</p>';
+
+  try {
+    const data = await localGet("/api/quest/" + encodeURIComponent(name));
+    if (token !== state.questToken) return;
+
+    showQuestSummary({
+      name: data.title || name,
+      level: data.level,
+      npc: data.npc,
+      location: data.location,
+      province: data.province,
+      length: data.length
+    });
+
+    const notes = [];
+    if (data.removed) {
+      notes.push("The wiki marks this quest as removed from the game. The steps and videos can be out of date.");
+    }
+    if (data.videoError) {
+      notes.push("Video search failed: " + data.videoError);
+    }
+    ui.quest.note.textContent = notes.join(" ");
+
+    ui.quest.wiki.href = data.wikiUrl || questWikiUrl(name);
+
+    // The area coordinates are only needed when the steps give no coordinates of their own.
+    const hasStepCoords = (data.stages || []).some((stage) => (stage.coordinates || []).length > 0);
+    renderSpot(hasStepCoords ? null : data.spot);
+
+    renderSteps(data);
+    renderVideos(name, data.videos);
+  } catch (error) {
+    if (token !== state.questToken) return;
+    ui.quest.steps.innerHTML = "";
+    const item = document.createElement("li");
+    item.className = "muted";
+    item.textContent = "Could not load the steps: " + error.message;
+    ui.quest.steps.appendChild(item);
+
+    ui.quest.videos.innerHTML = "";
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "Open the wiki page or use the YouTube search button.";
+    ui.quest.videos.appendChild(p);
+  }
+}
+
+function showNextSteps(quest, mob, mobsNeeded, xp) {
+  const where = [quest.location, quest.province].filter(Boolean).join(", ");
+
+  ui.next.questTitle.textContent =
+    "Quest: " + quest.name + (quest.level ? " (Lv " + quest.level + ")" : "");
+  ui.next.questDetail.textContent = quest.npc
+    ? "Talk to " + quest.npc + (where ? " in " + where : "") + ". The steps and coordinates are in the quest card below."
+    : "The steps and coordinates are in the quest card below.";
+
+  ui.next.grindTitle.textContent = "Kill: " + mob.mob;
+  ui.next.grindDetail.textContent =
+    mob.location + " (X " + mob.coords[0] + ", Z " + mob.coords[1] + "). Teleport with the " +
+    mob.scroll + ". " +
+    (mobsNeeded > 0
+      ? "About " + numberFormat.format(mobsNeeded) + " kills finish the level."
+      : "This level needs no more XP.");
+
+  ui.next.levelTitle.textContent = xp.needed
+    ? "Level " + xp.level + " to " + (xp.level + 1)
+    : "Level " + xp.level + " (max level)";
+  ui.next.levelDetail.textContent = xp.needed
+    ? numberFormat.format(xp.remaining) + " XP left. You have " +
+      numberFormat.format(xp.into) + " of " + numberFormat.format(xp.needed) +
+      " XP, so " + xp.percent.toFixed(2) + "% of level " + xp.level + "."
+    : "This character is at the highest level.";
+}
+
+async function loadQuestIndex() {
+  if (state.questIndex) return;
+
+  try {
+    const data = await localGet("/api/quests");
+    state.questIndex = data.quests || [];
+    state.questIndexError = "";
+  } catch (error) {
+    state.questIndex = null;
+    state.questIndexError = error.message;
+  }
+
+  fillQuestPicker();
+}
+
+/* ---------- actions ---------- */
+
+async function loadCharacters() {
+  stopDashboard();
+
+  const name = ui.username.value.trim();
+  state.username = name;
+
+  if (!name) {
+    setStatus("Enter your Minecraft username first.", "error");
+    return;
+  }
+
+  // A slow earlier request must not overwrite a newer one.
+  const token = ++state.loadToken;
+
+  ui.load.disabled = true;
+  setStatus("Loading characters for " + name + "...");
+
+  try {
+    const data = await apiGet("/player/" + encodeURIComponent(name) + "/characters");
+    if (token !== state.loadToken) return;
+    const characters = normalizeCharacters(data);
+
+    if (Object.keys(characters).length === 0) {
+      throw new Error("No characters were found.");
+    }
+
+    state.characters = characters;
+    state.activeQuest = "";
+    ui.menu.innerHTML = "";
+
+    for (const [id, character] of Object.entries(characters)) {
+      const option = document.createElement("option");
+      const nickname = character.nickname || "";
+      const className = String(character.type || "Unknown");
+      const label = [
+        nickname,
+        className.slice(0, 1) + className.slice(1).toLowerCase(),
+        "Level " + (character.level ?? 1)
+      ].filter(Boolean).join(" | ");
+      option.value = id;
+      option.textContent = label;
+      ui.menu.appendChild(option);
+    }
+
+    ui.menu.disabled = false;
+    ui.start.disabled = false;
+    setStatus("Loaded " + Object.keys(characters).length + " character(s). Press Start Dashboard.", "ok");
+  } catch (error) {
+    if (token !== state.loadToken) return;
+    state.characters = {};
+    state.activeQuest = "";
+    ui.menu.innerHTML = '<option value="">No characters loaded</option>';
+    ui.menu.disabled = true;
+    ui.start.disabled = true;
+    setStatus("Could not load characters: " + error.message, "error");
+  } finally {
+    if (token === state.loadToken) ui.load.disabled = false;
+  }
+}
+
+async function updateDashboard() {
+  if (!state.running) return;
+
+  const characterId = ui.menu.value;
+  if (!characterId) return;
+
+  const token = ++state.updateToken;
+
+  try {
+    const details = await apiGet(
+      "/player/" + encodeURIComponent(state.username) +
+      "/characters/" + encodeURIComponent(characterId)
+    );
+    if (token !== state.updateToken || !state.running) return;
+
+    const level = Number(details.level) || 1;
+    const nickname = details.nickname || "";
+    const className = String(details.type || "Unknown");
+    const totalLevel = details.totalLevel ?? "—";
+
+    // "xp" is the XP earned inside the current level. Work out the exact
+    // percentage and the XP left from that, because "xpPercent" is a whole number.
+    const rawXp = Number(details.xp);
+    const hasXp = Number.isFinite(rawXp) && rawXp >= 0;
+    const apiPercent = Math.max(0, Math.min(100, Number(details.xpPercent) || 0));
+    const xpInto = hasXp ? Math.floor(rawXp) : 0;
+    const xpNeeded = xpForLevel(level);
+
+    let xpPercent = apiPercent;
+    if (xpNeeded) {
+      xpPercent = hasXp
+        ? Math.max(0, Math.min(100, (xpInto / xpNeeded) * 100))
+        : apiPercent;
+    } else {
+      xpPercent = 100;
+    }
+
+    const xpRemaining = xpNeeded && hasXp ? Math.max(0, xpNeeded - xpInto) : 0;
+
+    const completed = getCompletedQuests(details);
+    const chosen = state.questOverride ? questByName(state.questOverride) : null;
+    const nextQuest = chosen || pickNextQuest(level, completed);
+
+    const mob = getBestMob(level);
+    const mobsNeeded = Math.ceil(xpRemaining / Math.max(mob.xp, 1));
+
+    ui.cards.username.textContent = state.username;
+    ui.cards.className.textContent = className.slice(0, 1) + className.slice(1).toLowerCase();
+    ui.cards.level.textContent = level;
+    ui.cards.total.textContent = totalLevel;
+
+    // Keep the character menu in step with the live level.
+    const selected = ui.menu.options[ui.menu.selectedIndex];
+    if (selected) {
+      selected.textContent = [
+        nickname,
+        className.slice(0, 1) + className.slice(1).toLowerCase(),
+        "Level " + level
+      ].filter(Boolean).join(" | ");
+    }
+
+    ui.cards.xpPercent.textContent = xpPercent.toFixed(2) + "%";
+    ui.cards.xpBar.style.width = xpPercent.toFixed(1) + "%";
+    ui.cards.xpNow.textContent = xpNeeded
+      ? numberFormat.format(xpInto) + " / " + numberFormat.format(xpNeeded)
+      : numberFormat.format(xpInto);
+    ui.cards.xpRemaining.textContent = xpNeeded ? numberFormat.format(xpRemaining) : "—";
+
+    ui.cards.mobName.textContent = mob.mob;
+    ui.cards.mobRange.textContent = mob.min + "-" + mob.max;
+    ui.cards.mobLocation.textContent = mob.location;
+    ui.cards.mobCoords.textContent = "X " + mob.coords[0] + ", Z " + mob.coords[1];
+    ui.cards.mobScroll.textContent = mob.scroll;
+    ui.cards.mobXp.textContent = numberFormat.format(mob.xp);
+    ui.cards.mobsNeeded.textContent = mobsNeeded > 0 ? numberFormat.format(mobsNeeded) : "—";
+
+    showQuestSummary(nextQuest);
+    showNextSteps(nextQuest, mob, mobsNeeded, {
+      level,
+      into: xpInto,
+      needed: xpNeeded,
+      remaining: xpRemaining,
+      percent: xpPercent
+    });
+    syncQuestInput();
+    ui.quest.done.textContent = completed.size;
+
+    loadQuestDetails(nextQuest.name);
+
+    const now = new Date();
+    ui.cards.lastUpdated.textContent = timeInZone(now);
+
+    state.nextUpdateAt = Date.now() + REFRESH_SECONDS * 1000;
+
+    const questSource = state.questIndex ? "" : " (quest list fallback: " + state.questIndexError + ")";
+    setStatus((nickname ? "Live data loaded for " + nickname + "." : "Live data loaded.") + questSource, "ok");
+  } catch (error) {
+    if (token !== state.updateToken) return;
+    setStatus("Dashboard update failed: " + error.message, "error");
+    state.nextUpdateAt = Date.now() + REFRESH_SECONDS * 1000;
+  }
+
+  updateCountdown();
+
+  if (state.running) {
+    state.refreshTimer = setTimeout(updateDashboard, REFRESH_SECONDS * 1000);
+  }
+}
+
+function updateCountdown() {
+  if (!state.running) {
+    ui.cards.nextUpdate.textContent = "—";
+    return;
+  }
+  const seconds = Math.max(0, Math.round((state.nextUpdateAt - Date.now()) / 1000));
+  ui.cards.nextUpdate.textContent = timeInZone(new Date(state.nextUpdateAt)) + " (in " + seconds + "s)";
+}
+
+function startDashboard() {
+  if (!state.username) {
+    setStatus("Load characters first.", "error");
+    return;
+  }
+  if (!ui.menu.value) {
+    setStatus("Select a character first.", "error");
+    return;
+  }
+  if (state.running) return;
+
+  state.running = true;
+  ui.start.disabled = true;
+  ui.stop.disabled = false;
+  ui.cards.runState.textContent = "Running (every " + REFRESH_SECONDS + "s)";
+
+  state.tickTimer = setInterval(updateCountdown, 1000);
+  updateDashboard();
+}
+
+function stopDashboard() {
+  state.running = false;
+
+  if (state.refreshTimer) {
+    clearTimeout(state.refreshTimer);
+    state.refreshTimer = null;
+  }
+  if (state.tickTimer) {
+    clearInterval(state.tickTimer);
+    state.tickTimer = null;
+  }
+
+  ui.cards.runState.textContent = "Stopped";
+  ui.cards.nextUpdate.textContent = "—";
+
+  if (ui.menu.value && state.username) {
+    ui.start.disabled = false;
+    ui.stop.disabled = true;
+  }
+}
+
+/* ---------- wiring ---------- */
+
+ui.load.addEventListener("click", loadCharacters);
+ui.start.addEventListener("click", startDashboard);
+ui.stop.addEventListener("click", stopDashboard);
+
+ui.username.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") loadCharacters();
+});
+
+ui.menu.addEventListener("change", () => {
+  if (state.running) {
+    if (state.refreshTimer) clearTimeout(state.refreshTimer);
+    updateDashboard();
+  }
+});
+
+ui.quest.input.addEventListener("focus", () => {
+  ui.quest.input.select();
+  openQuestList();
+});
+
+ui.quest.input.addEventListener("input", openQuestList);
+
+ui.quest.input.addEventListener("keydown", (event) => {
+  if (event.key === "ArrowDown") {
+    event.preventDefault();
+    if (ui.quest.list.hidden) openQuestList();
+    else highlightQuestItem(state.questHighlight + 1);
+  } else if (event.key === "ArrowUp") {
+    event.preventDefault();
+    highlightQuestItem(state.questHighlight - 1);
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    const item = ui.quest.list.children[state.questHighlight];
+    if (!ui.quest.list.hidden && item && item.classList.contains("combo-item")) {
+      chooseQuest(item.dataset.value || "");
+    }
+  } else if (event.key === "Escape") {
+    closeQuestList();
+    ui.quest.input.value = questLabel();
+    ui.quest.input.blur();
+  }
+});
+
+ui.quest.input.addEventListener("blur", () => {
+  setTimeout(() => {
+    closeQuestList();
+    ui.quest.input.value = questLabel();
+  }, 120);
+});
+
+ui.quest.list.addEventListener("mousedown", (event) => {
+  const item = event.target.closest(".combo-item");
+  if (!item) return;
+  event.preventDefault();
+  chooseQuest(item.dataset.value || "");
+});
+
+window.addEventListener("beforeunload", () => {
+  if (state.refreshTimer) clearTimeout(state.refreshTimer);
+  if (state.tickTimer) clearInterval(state.tickTimer);
+});
+
+ui.cards.timeZone.textContent = TIME_ZONE_LABEL;
+ui.cards.refreshRate.textContent = "Every " + REFRESH_SECONDS + " seconds";
+
+updateCountdown();
+loadCharacters();
+loadQuestIndex();

@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wynncraft Live Character Dashboard</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div class="brand-text">
+        <h1>Wynncraft Live Character Dashboard</h1>
+        <p class="sub">Live level, XP, grind spot and quest data from the Wynncraft API.</p>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="panel controls">
+    <div class="field">
+      <label for="username">Minecraft Name</label>
+      <input id="username" type="text" value="blockmaster5569" autocomplete="off" spellcheck="false">
+    </div>
+
+    <button id="loadButton" class="btn btn-load" type="button">Load Characters</button>
+
+    <div class="field">
+      <label for="characterMenu">Character</label>
+      <select id="characterMenu" disabled>
+        <option value="">Load characters first</option>
+      </select>
+    </div>
+
+    <div class="buttons">
+      <button id="startButton" class="btn btn-start" type="button" disabled>Start Dashboard</button>
+      <button id="stopButton" class="btn btn-stop" type="button" disabled>Stop Dashboard</button>
+    </div>
+
+    <p id="status" class="status" role="status">Ready.</p>
+
+    <div class="meta-strip">
+      <div class="meta-item"><span class="meta-label">State</span><span class="meta-value" id="runState">Stopped</span></div>
+      <div class="meta-item"><span class="meta-label">Last updated</span><span class="meta-value" id="lastUpdated">&mdash;</span></div>
+      <div class="meta-item"><span class="meta-label">Next update</span><span class="meta-value" id="nextUpdate">&mdash;</span></div>
+      <div class="meta-item"><span class="meta-label">Refresh rate</span><span class="meta-value" id="refreshRate">Every 30 seconds</span></div>
+      <div class="meta-item"><span class="meta-label">Time zone</span><span class="meta-value" id="timeZone">&mdash;</span></div>
+    </div>
+  </section>
+
+  <section class="panel next-up" id="nextUp">
+    <h2>What to do next</h2>
+    <div class="next-grid">
+      <div class="next-item next-quest">
+        <span class="next-num">1</span>
+        <div class="next-body">
+          <p class="next-title" id="nextQuestTitle">Load your character first.</p>
+          <p class="next-detail" id="nextQuestDetail">Then press Start Dashboard to see the next quest.</p>
+        </div>
+      </div>
+
+      <div class="next-item next-grind">
+        <span class="next-num">2</span>
+        <div class="next-body">
+          <p class="next-title" id="nextGrindTitle">Grind spot</p>
+          <p class="next-detail" id="nextGrindDetail">The best mobs for your level show here.</p>
+        </div>
+      </div>
+
+      <div class="next-item next-level">
+        <span class="next-num">3</span>
+        <div class="next-body">
+          <p class="next-title" id="nextLevelTitle">Level goal</p>
+          <p class="next-detail" id="nextLevelDetail">Your XP left until the next level shows here.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid" id="cards" aria-live="polite">
+
+    <article class="card card-char">
+      <h2>Character</h2>
+      <dl>
+        <dt>Username</dt><dd id="charUsername">&mdash;</dd>
+        <dt>Class</dt><dd id="charClass">&mdash;</dd>
+        <dt>Current Level</dt><dd id="charLevel">&mdash;</dd>
+        <dt>Total Level</dt><dd id="charTotal">&mdash;</dd>
+      </dl>
+    </article>
+
+    <article class="card card-xp">
+      <h2>Live XP Information</h2>
+      <p id="xpPercent" class="xp-value">&mdash;</p>
+      <p class="xp-caption">Current XP percentage</p>
+      <div class="bar"><span id="xpBar" style="width:0%"></span></div>
+      <dl>
+        <dt>XP in this level</dt><dd id="xpNow">&mdash;</dd>
+        <dt>XP until next level</dt><dd id="xpRemaining">&mdash;</dd>
+      </dl>
+      <p class="xp-hint">The Wynncraft API can run a few minutes behind the game.</p>
+    </article>
+
+    <article class="card card-mob">
+      <h2>Mobs Close To Your Level</h2>
+      <dl>
+        <dt>Mob</dt><dd id="mobName">&mdash;</dd>
+        <dt>Mob Level Range</dt><dd id="mobRange">&mdash;</dd>
+        <dt>Where To Find Them</dt><dd id="mobLocation">&mdash;</dd>
+        <dt>Coordinates</dt><dd id="mobCoords">&mdash;</dd>
+        <dt>Closest Scroll</dt><dd id="mobScroll">&mdash;</dd>
+        <dt>Estimated XP Per Mob</dt><dd id="mobXp">&mdash;</dd>
+        <dt>Estimated Mobs Needed</dt><dd id="mobsNeeded">&mdash;</dd>
+      </dl>
+    </article>
+
+    <article class="card card-quest" id="questCard">
+      <div class="quest-top">
+        <div class="quest-id">
+          <h2>Quest Walkthrough</h2>
+          <p id="questName" class="quest-title">&mdash;</p>
+        </div>
+
+        <div class="quest-picker">
+          <label for="questSearch">Show quest</label>
+          <div class="combo">
+            <input id="questSearch" class="combo-input" type="text" placeholder="Type a quest name..." autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="questList" aria-autocomplete="list">
+            <ul id="questList" class="combo-list" role="listbox" hidden></ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="quest-meta">
+        <span class="meta-chip"><span class="meta-key">Level</span><b id="questLevel">&mdash;</b></span>
+        <span class="meta-chip"><span class="meta-key">Starter NPC</span><b id="questNpc">&mdash;</b></span>
+        <span class="meta-chip"><span class="meta-key">Start</span><b id="questWhere">&mdash;</b></span>
+        <span class="meta-chip"><span class="meta-key">Length</span><b id="questLength">&mdash;</b></span>
+        <span class="meta-chip"><span class="meta-key">Completed</span><b id="questDone">&mdash;</b></span>
+      </div>
+
+      <p id="questSpot" class="quest-spot" hidden></p>
+
+      <p id="questNote" class="quest-note"></p>
+
+      <div class="quest-body">
+        <section class="quest-col">
+          <h3 class="col-title">Steps and coordinates</h3>
+          <ol id="questSteps" class="steps">
+            <li class="muted">Start the dashboard to load the steps.</li>
+          </ol>
+        </section>
+
+        <section class="quest-col">
+          <h3 class="col-title">Video guides</h3>
+          <div id="questVideos" class="videos">
+            <p class="muted">Start the dashboard to load videos.</p>
+          </div>
+          <div class="links">
+            <a id="questWiki" class="btn-link" href="https://wynncraft.wiki.gg/wiki/Quests" target="_blank" rel="noopener">Wiki page</a>
+            <a id="questYouTube" class="btn-link" href="https://www.youtube.com/" target="_blank" rel="noopener">Search YouTube</a>
+          </div>
+        </section>
+      </div>
+
+      <p class="source">Steps, coordinates and the "removed" warning come from the Wynncraft Wiki quest pages. Videos come from a YouTube search for the quest name.</p>
+    </article>
+
+  </section>
+</main>
+
+<footer class="foot">
+  Data comes from <code>api.wynncraft.com/v3</code> and <code>wynncraft.wiki.gg</code>. The page talks to them through a small local server, because neither allows direct calls from a browser.
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

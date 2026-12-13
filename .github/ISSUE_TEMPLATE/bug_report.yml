@@ -1,0 +1,65 @@
+name: Bug report
+description: Tell me something is wrong or broken in the dashboard.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please fill in as much as you can. Screenshots help a lot.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What went wrong
+      description: Say what you saw, and what you expected to see.
+      placeholder: The XP number is 7.31% but my game says 8.10%.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to repeat it
+      description: List the steps, one per line.
+      placeholder: |
+        1. Open the dashboard
+        2. Press Start Dashboard
+        3. Type my username
+        4. Read the XP card
+    validations:
+      required: true
+
+  - type: input
+    id: character
+    attributes:
+      label: Wynncraft username (optional)
+      description: Only if the problem is about your own character data.
+      placeholder: blockmaster5569
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots (optional)
+      description: Drag and drop the images here.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of the page
+      options:
+        - XP and level
+        - Quest steps or coordinates
+        - Quest videos
+        - Grind spot
+        - The page will not load
+        - Something else
+    validations:
+      required: true
+
+  - type: input
+    id: system
+    attributes:
+      label: Your system
+      description: Windows, Mac or Linux, and the browser you use.
+      placeholder: Windows 11, Chrome 143
