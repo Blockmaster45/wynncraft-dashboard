@@ -896,7 +896,8 @@ window.addEventListener("beforeunload", () => {
 });
 
 ui.cards.timeZone.textContent = TIME_ZONE_LABEL;
-ui.cards.refreshRate.textContent = "Every " + REFRESH_SECONDS + " seconds";
+ui.cards.refreshRate.textContent =
+  REFRESH_SECONDS === 1 ? "Every second" : "Every " + REFRESH_SECONDS + " seconds";
 
 updateCountdown();
 loadCharacters();
