@@ -1480,6 +1480,142 @@ select:disabled { color: var(--faint); }
   .qp-text { text-align: left; }
 }
 
+/* ---------- All characters ---------- */
+
+.roster-panel { margin-top: 18px; }
+
+.roster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.roster-head .panel-title { margin: 0; }
+
+.roster-count {
+  margin-left: 8px;
+  color: var(--faint);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.cycle-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: rgba(10, 18, 17, 0.55);
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.cycle-toggle:hover { color: var(--text); border-color: var(--accent); }
+
+.cycle-toggle input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.cycle-toggle input:disabled { cursor: default; }
+
+.roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 11px;
+}
+
+.roster-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 62%),
+    var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s ease, transform 0.2s ease, background 0.2s ease;
+}
+
+.roster-card:hover {
+  border-color: var(--line-2);
+  transform: translateY(-1px);
+}
+
+.roster-card.is-active {
+  border-color: var(--accent);
+  background:
+    linear-gradient(180deg, rgba(92, 203, 164, 0.13), transparent 70%),
+    var(--surface-2);
+  box-shadow: 0 0 0 1px rgba(92, 203, 164, 0.26), 0 8px 20px rgba(4, 10, 9, 0.35);
+}
+
+.rc-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rc-class {
+  color: #e4f3ee;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.rc-level {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rc-bar {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: #0d1917;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.rc-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #5ccba4, #8fdcb9);
+  transition: width 0.4s ease;
+}
+
+.rc-meta {
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rc-nick {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
 /* Keep these last, so they win over the card rules above. */
 @media (max-width: 900px) {
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

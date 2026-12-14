@@ -13,6 +13,10 @@ visit needs one click.
 
 ## What the page shows
 
+- **All characters**: every character on the account, with its class, level and XP.
+  Press a card to show that character on the dashboard. Tick **Go through them all**
+  and the dashboard moves to the next character at each refresh, so each character
+  gets new data in turn.
 - **Character banner**: your player head, class, level, total level, playtime, dungeon
   runs, and a ring with your quest progress.
 - **Career stats**: playtime, mobs killed, chests found, blocks walked, discoveries,

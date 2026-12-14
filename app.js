@@ -6,6 +6,9 @@ const REFRESH_SECONDS = 1;
 // The Wynncraft API answers "429 Too many requests" when it is asked too often,
 // so keep a gap between real requests even while the page redraws every second.
 const FETCH_GAP_MS = 15000;
+/* A character picked by hand should show at once, so it may skip the gap,
+   but never asks faster than this. */
+const PICK_GAP_MS = 3000;
 const SLOW_DOWN_MS = 60000;
 
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -125,6 +128,7 @@ const ui = {
   professions: { grid: el("profGrid") },
   session: { gain: el("sessionGain"), line: el("sparkLine") },
   questProgress: { bar: el("questProgressBar"), text: el("questProgressText") },
+  roster: { list: el("rosterList"), count: el("rosterCount"), cycle: el("cycleToggle") },
   quest: {
     input: el("questSearch"),
     list: el("questList"),
@@ -165,7 +169,12 @@ const state = {
   avatarName: "",
   xpSamples: [],
   sessionStartPercent: 0,
-  sessionLevel: 0
+  sessionLevel: 0,
+  sessionCharacter: "",
+  roster: [],
+  cycle: false,
+  cyclePending: false,
+  forceFetch: false
 };
 
 /* Remember the last name this browser typed, so a return visit needs one click. */
@@ -1023,9 +1032,155 @@ function renderQuestProgress(completed) {
     completed.size + " of " + total + " quests done (" + Math.round(percent) + "%)";
 }
 
+/* ---------- all characters on the account ---------- */
+
+function prettyClass(type) {
+  const text = String(type || "Unknown");
+  return text.slice(0, 1) + text.slice(1).toLowerCase();
+}
+
+/* One row for the character list in the menu. The API sends these values only,
+   so nothing here is worked out from a guess. */
+function rosterEntry(id, character) {
+  return {
+    id,
+    type: String(character.type || "Unknown"),
+    nickname: character.nickname || "",
+    level: Number(character.level) || 1,
+    xp: Number(character.xp),
+    xpPercent: Number(character.xpPercent) || 0,
+    totalLevel: character.totalLevel ?? "—",
+    gamemode: Array.isArray(character.gamemode) ? character.gamemode.join(", ") : ""
+  };
+}
+
+function buildRoster(characters) {
+  return Object.entries(characters)
+    .map(([id, character]) => rosterEntry(id, character))
+    .sort((a, b) =>
+      b.level - a.level ||
+      Number(b.totalLevel) - Number(a.totalLevel) ||
+      a.type.localeCompare(b.type)
+    );
+}
+
+function characterPercent(entry) {
+  const needed = xpForLevel(entry.level);
+  if (!needed) return 100;
+  if (Number.isFinite(entry.xp) && entry.xp >= 0) {
+    return Math.max(0, Math.min(100, (entry.xp / needed) * 100));
+  }
+  return Math.max(0, Math.min(100, entry.xpPercent));
+}
+
+function nextCharacterId(currentId) {
+  if (state.roster.length < 2) return currentId;
+  const index = state.roster.findIndex((entry) => entry.id === currentId);
+  const next = index < 0 ? 0 : (index + 1) % state.roster.length;
+  return state.roster[next].id;
+}
+
+/* Live data is newer than the first list, so keep the card in step. */
+function updateRosterEntry(id, details) {
+  const entry = state.roster.find((item) => item.id === id);
+  if (!entry) return;
+
+  const level = Number(details.level);
+  if (Number.isFinite(level)) entry.level = level;
+  const xp = Number(details.xp);
+  if (Number.isFinite(xp)) entry.xp = xp;
+  if (Number.isFinite(Number(details.xpPercent))) entry.xpPercent = Number(details.xpPercent);
+  if (details.totalLevel !== undefined && details.totalLevel !== null) entry.totalLevel = details.totalLevel;
+  if (details.type) entry.type = String(details.type);
+  entry.nickname = details.nickname || "";
+}
+
+function renderRoster() {
+  const list = state.roster;
+  const count = list.length;
+
+  ui.roster.count.textContent = count
+    ? " · " + count + (count === 1 ? " character" : " characters")
+    : "";
+  ui.roster.cycle.disabled = count < 2;
+
+  if (count === 0) {
+    ui.roster.list.innerHTML =
+      '<p class="muted">Load your name to see every character on the account.</p>';
+    return;
+  }
+
+  const activeId = ui.menu.value;
+  ui.roster.list.innerHTML = "";
+
+  for (const entry of list) {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "roster-card" + (entry.id === activeId ? " is-active" : "");
+    card.dataset.id = entry.id;
+    card.title = "Show " + prettyClass(entry.type) + " level " + entry.level + " on the dashboard";
+
+    const top = document.createElement("span");
+    top.className = "rc-top";
+
+    const name = document.createElement("span");
+    name.className = "rc-class";
+    name.textContent = prettyClass(entry.type);
+
+    const level = document.createElement("span");
+    level.className = "rc-level";
+    level.textContent = "Lv " + entry.level;
+
+    top.append(name, level);
+
+    const percent = characterPercent(entry);
+    const bar = document.createElement("span");
+    bar.className = "rc-bar";
+    const fill = document.createElement("i");
+    fill.style.width = percent.toFixed(1) + "%";
+    bar.appendChild(fill);
+
+    const meta = document.createElement("span");
+    meta.className = "rc-meta";
+    meta.textContent =
+      percent.toFixed(2) + "% of level " + entry.level + " · total " + entry.totalLevel;
+
+    card.append(top, bar, meta);
+
+    const note = entry.nickname || entry.gamemode;
+    if (note) {
+      const span = document.createElement("span");
+      span.className = "rc-nick";
+      span.textContent = note;
+      card.appendChild(span);
+    }
+
+    ui.roster.list.appendChild(card);
+  }
+}
+
+function selectCharacter(id) {
+  if (!id || id === ui.menu.value) return;
+
+  ui.menu.value = id;
+  state.activeQuest = "";
+  state.sessionCharacter = "";
+  state.xpSamples = [];
+  state.cyclePending = false;
+  state.forceFetch = true;
+  renderRoster();
+
+  if (state.running) updateDashboard();
+}
+
 /* A short line of the XP percent this session, so a long grind shows on screen. */
-function pushXpSample(level, percent) {
-  if (state.sessionLevel !== level || state.xpSamples.length === 0) {
+function pushXpSample(characterId, level, percent) {
+  if (
+    state.sessionCharacter !== characterId ||
+    state.sessionLevel !== level ||
+    state.xpSamples.length === 0
+  ) {
+    state.sessionCharacter = characterId;
     state.sessionLevel = level;
     state.xpSamples = [];
     state.sessionStartPercent = percent;
@@ -1103,6 +1258,7 @@ async function loadCharacters() {
     rememberName(name);
 
     state.sessionLevel = 0;
+    state.sessionCharacter = "";
     state.xpSamples = [];
     state.avatarName = "";
     setAvatar(name);
@@ -1124,12 +1280,22 @@ async function loadCharacters() {
       ui.menu.appendChild(option);
     }
 
+    state.roster = buildRoster(characters);
+    state.cyclePending = false;
+    state.cycle = ui.roster.cycle.checked;
+    renderRoster();
+
     ui.menu.disabled = false;
     ui.start.disabled = false;
     setStatus("Loaded " + Object.keys(characters).length + " character(s). Press Start Dashboard.", "ok");
   } catch (error) {
     if (token !== state.loadToken) return;
     state.characters = {};
+    state.roster = [];
+    state.cycle = false;
+    state.cyclePending = false;
+    ui.roster.cycle.checked = false;
+    renderRoster();
     state.activeQuest = "";
     ui.menu.innerHTML = '<option value="">No characters loaded</option>';
     ui.menu.disabled = true;
@@ -1143,7 +1309,7 @@ async function loadCharacters() {
 async function updateDashboard() {
   if (!state.running) return;
 
-  const characterId = ui.menu.value;
+  let characterId = ui.menu.value;
   if (!characterId) return;
 
   const token = ++state.updateToken;
@@ -1157,12 +1323,32 @@ async function updateDashboard() {
     return;
   }
 
-  if (state.lastFetchAt && nowMs - state.lastFetchAt < FETCH_GAP_MS) {
-    state.nextUpdateAt = state.lastFetchAt + FETCH_GAP_MS;
-    updateCountdown();
-    state.refreshTimer = setTimeout(updateDashboard, REFRESH_SECONDS * 1000);
-    return;
+  if (state.lastFetchAt) {
+    const minGap = state.forceFetch && nowMs - state.lastFetchAt >= PICK_GAP_MS
+      ? PICK_GAP_MS
+      : FETCH_GAP_MS;
+
+    if (nowMs - state.lastFetchAt < minGap) {
+      state.nextUpdateAt = state.lastFetchAt + minGap;
+      updateCountdown();
+      state.refreshTimer = setTimeout(updateDashboard, REFRESH_SECONDS * 1000);
+      return;
+    }
   }
+
+  state.forceFetch = false;
+
+  // "Go through them all": each new reading comes from the next character.
+  if (state.cycle && state.cyclePending) {
+    const nextId = nextCharacterId(characterId);
+    if (nextId && nextId !== characterId) {
+      characterId = nextId;
+      ui.menu.value = nextId;
+      state.activeQuest = "";
+      state.sessionCharacter = "";
+    }
+  }
+  state.cyclePending = false;
 
   state.lastFetchAt = nowMs;
 
@@ -1235,6 +1421,9 @@ async function updateDashboard() {
     ui.cards.mobXp.textContent = numberFormat.format(mob.xp);
     ui.cards.mobsNeeded.textContent = mobsNeeded > 0 ? numberFormat.format(mobsNeeded) : "—";
 
+    updateRosterEntry(characterId, details);
+    renderRoster();
+
     showQuestSummary(nextQuest);
     renderProfile(details, completed);
     renderStats(details);
@@ -1242,7 +1431,7 @@ async function updateDashboard() {
     renderDungeons(details);
     renderProfessions(details);
     renderQuestProgress(completed);
-    pushXpSample(level, xpPercent);
+    pushXpSample(characterId, level, xpPercent);
     showNextSteps(nextQuest, mob, mobsNeeded, {
       level,
       into: xpInto,
@@ -1261,7 +1450,14 @@ async function updateDashboard() {
     state.nextUpdateAt = Date.now() + REFRESH_SECONDS * 1000;
 
     const questSource = state.questIndex ? "" : " (quest list fallback: " + state.questIndexError + ")";
-    setStatus((nickname ? "Live data loaded for " + nickname + "." : "Live data loaded.") + questSource, "ok");
+    const index = state.roster.findIndex((item) => item.id === characterId);
+    const position = index >= 0 && state.roster.length > 1
+      ? " (" + (index + 1) + " of " + state.roster.length + ")"
+      : "";
+    setStatus(
+      (nickname ? "Live data loaded for " + nickname : "Live data loaded") + position + questSource,
+      "ok"
+    );
   } catch (error) {
     if (token !== state.updateToken) return;
 
@@ -1277,6 +1473,8 @@ async function updateDashboard() {
       state.nextUpdateAt = Date.now() + REFRESH_SECONDS * 1000;
     }
   }
+
+  if (state.cycle) state.cyclePending = true;
 
   updateCountdown();
 
@@ -1347,7 +1545,29 @@ ui.username.addEventListener("keydown", (event) => {
 });
 
 ui.menu.addEventListener("change", () => {
+  state.sessionCharacter = "";
+  state.xpSamples = [];
+  state.cyclePending = false;
+  state.forceFetch = true;
+  renderRoster();
+
   if (state.running) {
+    if (state.refreshTimer) clearTimeout(state.refreshTimer);
+    updateDashboard();
+  }
+});
+
+ui.roster.list.addEventListener("click", (event) => {
+  const card = event.target.closest(".roster-card");
+  if (!card) return;
+  selectCharacter(card.dataset.id || "");
+});
+
+ui.roster.cycle.addEventListener("change", () => {
+  state.cycle = ui.roster.cycle.checked;
+  state.cyclePending = false;
+
+  if (state.cycle && state.running) {
     if (state.refreshTimer) clearTimeout(state.refreshTimer);
     updateDashboard();
   }
