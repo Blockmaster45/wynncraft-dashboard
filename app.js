@@ -145,6 +145,25 @@ const state = {
   updateToken: 0
 };
 
+/* Remember the last name this browser typed, so a return visit needs one click. */
+const NAME_KEY = "wynncraft-dashboard-name";
+
+function savedName() {
+  try {
+    return localStorage.getItem(NAME_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function rememberName(name) {
+  try {
+    localStorage.setItem(NAME_KEY, name);
+  } catch {
+    // Private mode can block storage. The page still works.
+  }
+}
+
 const AUTO_LABEL = "Auto: next unfinished quest";
 const ALL_QUESTS_DONE = "All quests completed";
 
@@ -716,6 +735,7 @@ async function loadCharacters() {
 
     state.characters = characters;
     state.activeQuest = "";
+    rememberName(name);
     ui.menu.innerHTML = "";
 
     for (const [id, character] of Object.entries(characters)) {
@@ -1006,5 +1026,15 @@ ui.cards.refreshRate.textContent =
   REFRESH_SECONDS === 1 ? "Every second" : "Every " + REFRESH_SECONDS + " seconds";
 
 updateCountdown();
-loadCharacters();
+
+/* Anyone can use the page: no name is built in. A saved name loads by itself. */
+const lastName = savedName();
+
+if (lastName) {
+  ui.username.value = lastName;
+  loadCharacters();
+} else {
+  ui.username.focus();
+  setStatus("Type your Minecraft name, then press Load Characters.");
+}
 loadQuestIndex();

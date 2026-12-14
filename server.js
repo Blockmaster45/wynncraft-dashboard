@@ -17,7 +17,9 @@
 import { join, normalize, resolve, sep } from "node:path";
 
 const ROOT = import.meta.dir;
-const PORT = Number(process.argv[2] || 5173);
+// A host sets PORT and HOST. On a home computer the defaults keep it local.
+const PORT = Number(process.argv[2] || process.env.PORT || 5173);
+const HOST = process.env.HOST || "127.0.0.1";
 const UPSTREAM = "https://api.wynncraft.com";
 const WIKI = "https://wynncraft.wiki.gg";
 // The wiki blocks browser user agents from non-browser clients, so use our own name.
@@ -528,7 +530,7 @@ function staticFile(url) {
 /* ---------- server ---------- */
 
 const server = Bun.serve({
-  hostname: "127.0.0.1",
+  hostname: HOST,
   port: PORT,
   async fetch(request) {
     const url = new URL(request.url);

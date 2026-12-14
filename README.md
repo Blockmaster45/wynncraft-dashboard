@@ -7,6 +7,10 @@ re-read every 15 seconds.
 
 It runs on your own computer. No account, no sign-up, no key.
 
+Anyone can use the page. There is no built-in name: type your own Minecraft name and the
+page loads your characters. The browser remembers the last name you typed, so the next
+visit needs one click.
+
 ## What the page shows
 
 - **Your character**: class, combat level, total level.
@@ -43,6 +47,27 @@ Or run `bun server.js` yourself. Then open <http://127.0.0.1:5173>.
 Keep the server window open while you use the page. Close it to stop the server.
 Use `bun server.js 8080` to pick another port.
 
+## Put it on the web, so other people can use it
+
+A GitHub repo is code, not a website. The page needs a small server, because it reads the
+Wynncraft API for you. The repo has a `Dockerfile` and a `render.yaml`, so a free host can
+run it:
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Blockmaster45/wynncraft-dashboard)
+
+1. Press the button above and sign in to <https://render.com>. A free account is enough.
+   No card is needed.
+2. Press **Apply**. Render reads `render.yaml` and makes the service by itself.
+3. Wait about 3 minutes. Render shows a public address such as
+   `https://wynncraft-dashboard.onrender.com`.
+4. Put that address in this README and tell people to open it.
+
+Other hosts that run a container work too: the `Dockerfile` is all they need. The server
+reads `PORT` and `HOST` from the environment.
+
+On the free plan the site sleeps after 15 minutes without a visitor. The next visitor
+waits about 30 seconds for it to wake up. After that it is fast again.
+
 ## How it works
 
 `server.js` serves the page and also fetches the outside data. The browser cannot call
@@ -67,7 +92,7 @@ the videos are not in any JSON API either, so the server reads the wiki and YouT
   field divided by that number, so it matches the green bar in the game.
 
 Because of the proxy, this site does not work on static hosting such as GitHub Pages.
-It needs a small server, on your computer or on a host that runs Bun.
+It needs a small server, on your computer or on a host that runs Bun or Docker.
 
 ## How exact the numbers are
 
@@ -100,6 +125,8 @@ A screenshot helps. Say what your game shows as well, so the numbers can be comp
 | `style.css` | Deep green dark theme |
 | `app.js` | Wynncraft calls, grind spot table, 1 second refresh, quest card |
 | `server.js` | Static files, API proxy, wiki parsing, YouTube search |
+| `Dockerfile` | Runs the server in a container, for a free host |
+| `render.yaml` | Render blueprint: makes a free public website |
 | `start.bat` | Windows launcher |
 | `start.sh` | macOS and Linux launcher |
 

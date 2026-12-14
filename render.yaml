@@ -1,0 +1,11 @@
+# Render blueprint. It makes a free public website from this repo.
+# Use: render.com -> New -> Blueprint -> pick this repo.
+services:
+  - type: web
+    name: wynncraft-dashboard
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    autoDeploy: true
