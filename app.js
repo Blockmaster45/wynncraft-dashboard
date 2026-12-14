@@ -1,7 +1,7 @@
 /* Wynncraft Live Character Dashboard - browser version of the Colab notebook. */
 
 const API = "/api/v3";
-const REFRESH_SECONDS = 10;
+const REFRESH_SECONDS = 1;
 
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 const TIME_ZONE_LABEL = TIME_ZONE.split("/").pop().replace(/_/g, " ");
@@ -803,7 +803,8 @@ function startDashboard() {
   state.running = true;
   ui.start.disabled = true;
   ui.stop.disabled = false;
-  ui.cards.runState.textContent = "Running (every " + REFRESH_SECONDS + "s)";
+  ui.cards.runState.textContent =
+    REFRESH_SECONDS === 1 ? "Running (every second)" : "Running (every " + REFRESH_SECONDS + "s)";
 
   state.tickTimer = setInterval(updateCountdown, 1000);
   updateDashboard();

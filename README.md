@@ -2,7 +2,7 @@
 
 A small website that reads your Wynncraft character and shows what to do next:
 your exact XP, the best grind spot near your level, and the next quest with its
-steps, coordinates and video guides. It updates every 10 seconds.
+steps, coordinates and video guides. It updates every second.
 
 It runs on your own computer. No account, no sign-up, no key.
 
@@ -89,7 +89,7 @@ A screenshot helps. Say what your game shows as well, so the numbers can be comp
 | --- | --- |
 | `index.html` | Page structure and the cards |
 | `style.css` | Dark theme |
-| `app.js` | Wynncraft calls, grind spot table, 10 second refresh, quest card |
+| `app.js` | Wynncraft calls, grind spot table, 1 second refresh, quest card |
 | `server.js` | Static files, API proxy, wiki parsing, YouTube search |
 | `start.bat` | Windows launcher |
 | `start.sh` | macOS and Linux launcher |
