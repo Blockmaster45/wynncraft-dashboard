@@ -309,6 +309,8 @@ function parseInfobox(text) {
 function parseStages(text) {
   const parts = text.split(/==+\s*Stage\s*(\d+)\s*==+/i);
   const stages = [];
+  // Some wiki pages repeat a heading, for example "Stage 11" twice. Keep one entry per number.
+  const byNumber = new Map();
 
   for (let i = 1; i < parts.length; i += 2) {
     const stage = Number(parts[i]);
@@ -345,7 +347,24 @@ function parseStages(text) {
     }
 
     if (objectives.length === 0 && coordinates.length === 0) continue;
-    stages.push({ stage, objectives, coordinates });
+
+    const seen = byNumber.get(stage);
+    if (seen) {
+      for (const line of objectives) {
+        if (!seen.objectives.includes(line)) seen.objectives.push(line);
+      }
+      for (const spot of coordinates) {
+        const twice = seen.coordinates.some(
+          (old) => old.x === spot.x && old.y === spot.y && old.z === spot.z
+        );
+        if (!twice) seen.coordinates.push(spot);
+      }
+      continue;
+    }
+
+    const entry = { stage, objectives, coordinates };
+    byNumber.set(stage, entry);
+    stages.push(entry);
   }
 
   return stages;
