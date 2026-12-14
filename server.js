@@ -514,6 +514,74 @@ async function caveSpots() {
   });
 }
 
+/* ---------- teleport scrolls (the nearest scroll to a grind spot) ---------- */
+
+/* The wiki "Teleport Scrolls" page lists each scroll and its level. The scroll
+   goes to a town or an island, and that page has the coordinates. */
+function parseScrollTable(text) {
+  const scrolls = [];
+
+  for (const row of text.replace(/\r/g, "").split(/\n\|-\n?/)) {
+    const cells = row.split(/\n\s*\|\s*/).map((cell) => cell.trim());
+    if (cells.length < 3) continue;
+
+    const link = cells[0].match(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/);
+    if (!link) continue;
+
+    const page = wikiClean(link[1]);
+    const name = wikiClean(link[2] || link[1]);
+    const level = numberFrom(cells[1]);
+    if (!page || !name || level === null) continue;
+
+    scrolls.push({ page, name, level, province: wikiClean(cells[2] || "") });
+  }
+
+  return scrolls;
+}
+
+function scrollCoords(text) {
+  const x = text.match(/\|\s*xcoordinate\s*=\s*(-?\d+)/i);
+  const z = text.match(/\|\s*zcoordinate\s*=\s*(-?\d+)/i);
+  if (!x || !z) return null;
+  return { x: Number(x[1]), z: Number(z[1]) };
+}
+
+async function scrollList() {
+  return cached("scrolls", async () => {
+    const url = WIKI + "/api.php?action=parse&format=json&prop=wikitext&page=Teleport%20Scrolls";
+    const response = await fetch(url, { headers: WIKI_HEADERS });
+    if (!response.ok) throw new Error("Wiki request failed " + response.status);
+
+    const data = await response.json();
+    if (data.error) throw new Error("Wiki error: " + (data.error.info || data.error.code));
+
+    const base = parseScrollTable(data.parse.wikitext["*"] || "");
+    if (base.length === 0) throw new Error("No scrolls found on the wiki page");
+
+    const found = [];
+
+    // Read the town pages a few at a time, so the wiki is not asked all at once.
+    for (let i = 0; i < base.length; i += 4) {
+      const pages = await Promise.all(
+        base.slice(i, i + 4).map(async (scroll) => {
+          const page = await wikiPageText(scroll.page, ["Location", "Town"]);
+          if (!page) return null;
+
+          const spot = parseSpot(page.text) || scrollCoords(page.text);
+          if (!spot) return null;
+
+          return { name: scroll.name, level: scroll.level, province: scroll.province, x: spot.x, z: spot.z };
+        })
+      );
+
+      for (const item of pages) if (item) found.push(item);
+    }
+
+    if (found.length === 0) throw new Error("No scroll coordinates found on the wiki");
+    return found;
+  });
+}
+
 /* ---------- static files ---------- */
 
 function staticFile(url) {
@@ -539,6 +607,14 @@ const server = Bun.serve({
     if (path === "/api/caves") {
       try {
         return jsonResponse(200, { caves: await caveSpots() });
+      } catch (error) {
+        return jsonResponse(502, { error: error.message });
+      }
+    }
+
+    if (path === "/api/scrolls") {
+      try {
+        return jsonResponse(200, { scrolls: await scrollList() });
       } catch (error) {
         return jsonResponse(502, { error: error.message });
       }

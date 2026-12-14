@@ -31,6 +31,9 @@ visit needs one click.
   XP you have, the XP left, and the percentage in plain numbers.
 - **What to do next**: three short steps in order — next quest, grind spot, XP left.
 - **Best grind spot**: a mob near your level, where it is, and the coordinates.
+- **Nearest scroll**: the teleport scroll closest to the grind spot, with the
+  distance in blocks and the level of the scroll. The quest start point shows its
+  nearest scroll too.
 - **Quest walkthrough**: every quest in the game, with the steps, the coordinates for
   each step, and three video guides from YouTube.
 - **Quest spot**: when a quest has no step list, the page shows where the quest is
@@ -91,6 +94,7 @@ the videos are not in any JSON API either, so the server reads the wiki and YouT
 | --- | --- |
 | `/api/v3/...` | Passed through to `api.wynncraft.com/v3/...` |
 | `/api/caves` | Every cave: name, type, level, region, coordinates, mobs |
+| `/api/scrolls` | Every teleport scroll: name, level, province, coordinates |
 | `/api/quests` | Every quest: name, level, starter NPC, location, length |
 | `/api/quest/<name>` | Steps, coordinates, wiki link and 3 YouTube videos |
 

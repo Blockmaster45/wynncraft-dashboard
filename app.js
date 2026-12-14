@@ -93,6 +93,7 @@ const ui = {
     mobRange: el("mobRange"),
     mobLocation: el("mobLocation"),
     mobCoords: el("mobCoords"),
+    mobScroll: el("mobScroll"),
     mobCave: el("mobCave"),
     mobXp: el("mobXp"),
     mobsNeeded: el("mobsNeeded"),
@@ -162,6 +163,8 @@ const state = {
   questToken: 0,
   caves: null,
   cavesTried: false,
+  scrolls: null,
+  scrollsTried: false,
   lastFetchAt: 0,
   fetchPauseUntil: 0,
   loadToken: 0,
@@ -304,6 +307,52 @@ async function loadCaves() {
   } catch (error) {
     state.caves = null;
   }
+}
+
+/* The wiki lists every teleport scroll with the place it goes to. The server
+   reads the coordinates of those places, so the page can pick the one closest
+   to the grind spot. */
+async function loadScrolls() {
+  if (state.scrolls || state.scrollsTried) return;
+  state.scrollsTried = true;
+
+  try {
+    const data = await localGet("/api/scrolls");
+    const list = Array.isArray(data.scrolls) ? data.scrolls : [];
+    if (list.length) state.scrolls = list;
+  } catch (error) {
+    state.scrolls = null;
+  }
+}
+
+/* The scroll nearest to the spot, in a straight line on the map. */
+function nearestScroll(x, z) {
+  const list = Array.isArray(state.scrolls) ? state.scrolls : [];
+  if (!list.length || !Number.isFinite(x) || !Number.isFinite(z)) return null;
+
+  let best = null;
+
+  for (const scroll of list) {
+    if (!Number.isFinite(scroll.x) || !Number.isFinite(scroll.z)) continue;
+    const distance = Math.round(Math.hypot(scroll.x - x, scroll.z - z));
+    if (!best || distance < best.distance) best = { ...scroll, distance };
+  }
+
+  return best;
+}
+
+function scrollText(scroll) {
+  if (!scroll) return "";
+  return (
+    scroll.name + " Scroll · " + numberFormat.format(scroll.distance) + " blocks away" +
+    (scroll.level ? " · for level " + scroll.level : "")
+  );
+}
+
+/* Used only when the wiki scroll list cannot be read. */
+function bandScroll(level) {
+  const band = GRIND_SPOTS.find((spot) => spot.min <= level && level <= spot.max);
+  return band ? band.scroll : "";
 }
 
 function bandXp(level) {
@@ -539,6 +588,15 @@ function renderSpot(spot) {
 
   ui.quest.spot.textContent = "";
   ui.quest.spot.append(label, coord);
+
+  const scroll = nearestScroll(spot.x, spot.z);
+  if (scroll) {
+    const line = document.createElement("span");
+    line.className = "quest-scroll";
+    line.textContent = "Nearest scroll: " + scrollText(scroll);
+    ui.quest.spot.appendChild(line);
+  }
+
   ui.quest.spot.hidden = false;
 }
 
@@ -632,6 +690,9 @@ function renderVideos(name, videos) {
 async function loadQuestDetails(name, force) {
   if (!force && state.activeQuest === name) return;
 
+  // The start point of a quest also shows its nearest scroll.
+  await loadScrolls();
+
   if (name === ALL_QUESTS_DONE) {
     state.activeQuest = name;
     ui.quest.note.textContent = "";
@@ -696,7 +757,7 @@ async function loadQuestDetails(name, force) {
   }
 }
 
-function showNextSteps(quest, mob, mobsNeeded, xp) {
+function showNextSteps(quest, mob, mobsNeeded, xp, scroll) {
   const where = [quest.location, quest.province].filter(Boolean).join(", ");
 
   ui.next.questTitle.textContent =
@@ -708,6 +769,7 @@ function showNextSteps(quest, mob, mobsNeeded, xp) {
   ui.next.grindTitle.textContent = "Kill: " + mob.mob;
   ui.next.grindDetail.textContent =
     mob.where + " (X " + mob.coords[0] + ", Z " + mob.coords[1] + "). " +
+    (scroll ? "Nearest scroll: " + scroll.name + " Scroll. " : "") +
     (mobsNeeded > 0
       ? "About " + numberFormat.format(mobsNeeded) + " kills finish the level."
       : "This level needs no more XP.");
@@ -1388,8 +1450,10 @@ async function updateDashboard() {
     const nextQuest = chosen || pickNextQuest(level, completed);
 
     await loadCaves();
+    await loadScrolls();
     const mob = getBestMob(level);
     const mobsNeeded = Math.ceil(xpRemaining / Math.max(mob.xp, 1));
+    const scroll = nearestScroll(mob.coords[0], mob.coords[1]);
 
     ui.cards.username.textContent = state.username;
     ui.cards.className.textContent = className.slice(0, 1) + className.slice(1).toLowerCase();
@@ -1418,6 +1482,15 @@ async function updateDashboard() {
     ui.cards.mobLocation.textContent = mob.where;
     ui.cards.mobCave.textContent = mob.cave;
     ui.cards.mobCoords.textContent = "X " + mob.coords[0] + ", Z " + mob.coords[1];
+    const fallbackScroll = bandScroll(level);
+    ui.cards.mobScroll.textContent = scroll
+      ? scrollText(scroll)
+      : fallbackScroll
+        ? fallbackScroll + " (the wiki scroll list did not load, so there is no distance)"
+        : "The wiki scroll list did not load. Try Start Dashboard again in a minute.";
+    ui.cards.mobScroll.title = scroll
+      ? "This scroll takes you to X " + scroll.x + ", Z " + scroll.z + "."
+      : "";
     ui.cards.mobXp.textContent = numberFormat.format(mob.xp);
     ui.cards.mobsNeeded.textContent = mobsNeeded > 0 ? numberFormat.format(mobsNeeded) : "—";
 
@@ -1438,7 +1511,7 @@ async function updateDashboard() {
       needed: xpNeeded,
       remaining: xpRemaining,
       percent: xpPercent
-    });
+    }, scroll);
     syncQuestInput();
     ui.quest.done.textContent = completed.size;
 

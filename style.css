@@ -619,6 +619,13 @@ select:disabled { color: var(--faint); }
 
 .quest-spot-label { color: #e4d2b3; }
 
+.quest-scroll {
+  flex: 1 1 100%;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
 .quest-note {
   margin: 12px 0 0;
   padding: 10px 14px;
