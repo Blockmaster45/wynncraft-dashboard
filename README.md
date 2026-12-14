@@ -11,6 +11,12 @@ Anyone can use the page. There is no built-in name: type your own Minecraft name
 page loads your characters. The browser remembers the last name you typed, so the next
 visit needs one click.
 
+## How to use
+
+1. Type your Minecraft name and press **Load Characters**.
+2. Pick your character. The **All characters** cards show every character on the account.
+3. Press **Start Dashboard**. The page then keeps the numbers up to date.
+
 ## What the page shows
 
 - **All characters**: every character on the account, with its class, level and XP.
@@ -47,8 +53,8 @@ You need [Bun](https://bun.sh) and an internet connection.
 
 1. Press **Code**, then **Download ZIP**, and unzip the folder.
 2. Double-click `start.bat`.
-3. The browser opens <http://127.0.0.1:5173>. Type your username and press
-   **Start Dashboard**.
+3. The browser opens <http://127.0.0.1:5173>. Type your Minecraft name and press
+   **Load Characters**. Pick your character, then press **Start Dashboard**.
 
 **macOS / Linux**
 
