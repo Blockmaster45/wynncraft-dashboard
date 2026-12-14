@@ -13,6 +13,15 @@ visit needs one click.
 
 ## What the page shows
 
+- **Character banner**: your player head, class, level, total level, playtime, dungeon
+  runs, and a ring with your quest progress.
+- **Career stats**: playtime, mobs killed, chests found, blocks walked, discoveries,
+  caves, world events, wars, dungeon runs, deaths, logins and loot runs.
+- **Skill points**: strength, dexterity, intelligence, defense and agility, as bars.
+- **Professions**: the level of all twelve professions, as bars.
+- **Dungeons and raids**: every dungeon and how many times you finished it.
+- **XP this session**: a small line that shows the XP you gained since you pressed
+  **Start Dashboard**.
 - **Your character**: class, combat level, total level.
 - **Exact XP**: the percentage of the current level, for example `8.10%`, plus the
   XP you have, the XP left, and the percentage in plain numbers.

@@ -106,6 +106,25 @@ const ui = {
     levelTitle: el("nextLevelTitle"),
     levelDetail: el("nextLevelDetail")
   },
+  profile: {
+    avatar: el("profileAvatar"),
+    initials: el("profileInitials"),
+    name: el("profileName"),
+    line: el("profileLine"),
+    level: el("profileLevel"),
+    total: el("profileTotal"),
+    quests: el("profileQuests"),
+    playtime: el("profilePlaytime"),
+    dungeons: el("profileDungeons"),
+    ringBar: el("ringBar"),
+    ringValue: el("ringValue")
+  },
+  stats: { tiles: el("statTiles") },
+  skills: { total: el("skillTotal"), list: el("skillList") },
+  dungeons: { total: el("dungeonTotal"), list: el("dungeonList") },
+  professions: { grid: el("profGrid") },
+  session: { gain: el("sessionGain"), line: el("sparkLine") },
+  questProgress: { bar: el("questProgressBar"), text: el("questProgressText") },
   quest: {
     input: el("questSearch"),
     list: el("questList"),
@@ -142,7 +161,11 @@ const state = {
   lastFetchAt: 0,
   fetchPauseUntil: 0,
   loadToken: 0,
-  updateToken: 0
+  updateToken: 0,
+  avatarName: "",
+  xpSamples: [],
+  sessionStartPercent: 0,
+  sessionLevel: 0
 };
 
 /* Remember the last name this browser typed, so a return visit needs one click. */
@@ -705,6 +728,348 @@ async function loadQuestIndex() {
   fillQuestPicker();
 }
 
+/* ---------- profile, stats, skills, professions ---------- */
+
+const SKILL_ORDER = ["strength", "dexterity", "intelligence", "defense", "agility"];
+const SKILL_LABELS = {
+  strength: "Strength",
+  dexterity: "Dexterity",
+  intelligence: "Intelligence",
+  defense: "Defense",
+  agility: "Agility"
+};
+
+const PROFESSION_LABELS = {
+  fishing: "Fishing",
+  woodcutting: "Woodcutting",
+  mining: "Mining",
+  farming: "Farming",
+  scribing: "Scribing",
+  jeweling: "Jeweling",
+  alchemism: "Alchemism",
+  cooking: "Cooking",
+  weaponsmithing: "Weaponsmithing",
+  tailoring: "Tailoring",
+  woodworking: "Woodworking",
+  armouring: "Armouring"
+};
+
+// Length of the content ring circle: 2 * PI * 52.
+const RING_LENGTH = 326.7;
+const SPARK_SAMPLES = 120;
+
+function exactNumber(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? numberFormat.format(number) : "—";
+}
+
+/* Long counts get a short form, so a tile stays on one line. */
+function shortNumber(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "—";
+  if (Math.abs(number) >= 1000000) return (number / 1000000).toFixed(2) + "M";
+  if (Math.abs(number) >= 10000) return (number / 1000).toFixed(1) + "k";
+  return numberFormat.format(number);
+}
+
+function playtimeText(hours) {
+  const number = Number(hours);
+  if (!Number.isFinite(number)) return "—";
+  const total = Math.round(number * 60);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return h + " h " + m + " m";
+}
+
+function totalQuests() {
+  return state.questIndex && state.questIndex.length ? state.questIndex.length : FALLBACK_QUESTS.length;
+}
+
+/* The player head comes from a public skin service. A failed load keeps the initials. */
+function setAvatar(name) {
+  if (!name || state.avatarName === name) return;
+  state.avatarName = name;
+
+  ui.profile.avatar.hidden = true;
+  ui.profile.initials.hidden = false;
+  ui.profile.initials.textContent = name.slice(0, 2).toUpperCase();
+
+  const url = "https://mc-heads.net/avatar/" + encodeURIComponent(name) + "/76";
+  const image = new Image();
+
+  image.onload = () => {
+    if (state.avatarName !== name) return;
+    ui.profile.avatar.src = url;
+    ui.profile.avatar.hidden = false;
+    ui.profile.initials.hidden = true;
+  };
+
+  image.src = url;
+}
+
+function renderProfile(details, completed) {
+  const level = Number(details.level) || 1;
+  const className = String(details.type || "Unknown");
+  const pretty = className.slice(0, 1) + className.slice(1).toLowerCase();
+  const modes = Array.isArray(details.gamemode) && details.gamemode.length
+    ? details.gamemode.join(", ")
+    : "Normal mode";
+  const total = totalQuests();
+
+  setAvatar(state.username);
+
+  ui.profile.name.textContent = details.nickname
+    ? state.username + " · " + details.nickname
+    : state.username;
+  ui.profile.line.textContent =
+    pretty + " · " + modes + " · " + playtimeText(details.playtime) + " played";
+
+  ui.profile.level.textContent = level;
+  ui.profile.total.textContent = details.totalLevel ?? "—";
+  ui.profile.quests.textContent = completed.size + " / " + total;
+  ui.profile.playtime.textContent = playtimeText(details.playtime);
+  ui.profile.dungeons.textContent = exactNumber(details.dungeons && details.dungeons.total);
+
+  const percent = total ? Math.min(100, (completed.size / total) * 100) : 0;
+  ui.profile.ringBar.style.strokeDashoffset = String(RING_LENGTH * (1 - percent / 100));
+  ui.profile.ringValue.textContent = Math.round(percent) + "%";
+}
+
+function renderStats(details) {
+  const rows = [
+    { label: "Playtime", value: playtimeText(details.playtime), exact: details.playtime + " hours" },
+    { label: "Mobs killed", value: shortNumber(details.mobsKilled), exact: exactNumber(details.mobsKilled) },
+    { label: "Chests found", value: shortNumber(details.chestsFound), exact: exactNumber(details.chestsFound) },
+    { label: "Blocks walked", value: shortNumber(details.blocksWalked), exact: exactNumber(details.blocksWalked) },
+    { label: "Discoveries", value: shortNumber(details.discoveries), exact: exactNumber(details.discoveries) },
+    { label: "Caves", value: shortNumber(details.caves), exact: exactNumber(details.caves) },
+    { label: "World events", value: shortNumber(details.worldEvents), exact: exactNumber(details.worldEvents) },
+    { label: "Wars", value: shortNumber(details.wars), exact: exactNumber(details.wars) },
+    { label: "Dungeon runs", value: shortNumber(details.dungeons && details.dungeons.total), exact: exactNumber(details.dungeons && details.dungeons.total) },
+    { label: "Deaths", value: shortNumber(details.deaths), exact: exactNumber(details.deaths) },
+    { label: "Logins", value: shortNumber(details.logins), exact: exactNumber(details.logins) },
+    { label: "Loot runs", value: shortNumber(details.lootruns), exact: exactNumber(details.lootruns) }
+  ];
+
+  ui.stats.tiles.innerHTML = "";
+
+  for (const row of rows) {
+    const tile = document.createElement("div");
+    tile.className = "stat";
+    tile.title = row.label + ": " + row.exact;
+
+    const value = document.createElement("span");
+    value.className = "stat-value";
+    value.textContent = row.value;
+
+    const label = document.createElement("span");
+    label.className = "stat-label";
+    label.textContent = row.label;
+
+    tile.append(value, label);
+    ui.stats.tiles.appendChild(tile);
+  }
+}
+
+function renderSkills(details) {
+  const points = details.skillPoints && typeof details.skillPoints === "object" ? details.skillPoints : null;
+  const entries = points
+    ? Object.entries(points).filter(([, value]) => Number.isFinite(Number(value)))
+    : [];
+
+  if (entries.length === 0) {
+    ui.skills.total.textContent = "—";
+    ui.skills.list.innerHTML = '<li class="muted">The API sent no skill points for this character.</li>';
+    return;
+  }
+
+  entries.sort((a, b) => {
+    const ia = SKILL_ORDER.indexOf(a[0]);
+    const ib = SKILL_ORDER.indexOf(b[0]);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+
+  const values = entries.map(([, value]) => Number(value));
+  const max = Math.max(1, ...values);
+  const total = values.reduce((sum, value) => sum + value, 0);
+
+  ui.skills.total.textContent = numberFormat.format(total);
+  ui.skills.list.innerHTML = "";
+
+  for (const [key, value] of entries) {
+    const row = document.createElement("li");
+    row.className = "skill-row";
+
+    const name = document.createElement("span");
+    name.className = "skill-name";
+    name.textContent = SKILL_LABELS[key] || key;
+
+    const bar = document.createElement("span");
+    bar.className = "skill-bar";
+    const fill = document.createElement("i");
+    fill.style.width = ((Number(value) / max) * 100).toFixed(1) + "%";
+    bar.appendChild(fill);
+
+    const score = document.createElement("b");
+    score.className = "skill-score";
+    score.textContent = exactNumber(value);
+
+    row.append(name, bar, score);
+    ui.skills.list.appendChild(row);
+  }
+}
+
+function renderDungeons(details) {
+  const dungeons = details.dungeons && typeof details.dungeons === "object" ? details.dungeons : {};
+  const list = dungeons.list && typeof dungeons.list === "object" ? Object.entries(dungeons.list) : [];
+  const runs = Number(dungeons.total) || 0;
+  const raids = Number(details.raids && details.raids.total) || 0;
+  const events = Number(details.worldEvents) || 0;
+
+  ui.dungeons.total.innerHTML = "";
+
+  const parts = [
+    [runs, runs === 1 ? " dungeon run" : " dungeon runs"],
+    [raids, raids === 1 ? " raid" : " raids"],
+    [events, events === 1 ? " world event" : " world events"]
+  ];
+
+  parts.forEach(([value, label], index) => {
+    if (index > 0) ui.dungeons.total.appendChild(nodeText(" · "));
+    const strong = document.createElement("b");
+    strong.textContent = numberFormat.format(value);
+    ui.dungeons.total.append(strong, nodeText(label));
+  });
+
+  ui.dungeons.list.innerHTML = "";
+
+  if (list.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "muted";
+    empty.textContent = "No dungeon run yet on this character.";
+    ui.dungeons.list.appendChild(empty);
+    return;
+  }
+
+  list
+    .slice()
+    .sort((a, b) => Number(b[1]) - Number(a[1]) || String(a[0]).localeCompare(String(b[0])))
+    .forEach(([name, count]) => {
+      const item = document.createElement("li");
+      item.className = "dungeon-chip";
+
+      const label = document.createElement("span");
+      label.textContent = name;
+
+      const times = document.createElement("b");
+      times.textContent = "×" + Number(count);
+
+      item.append(label, times);
+      ui.dungeons.list.appendChild(item);
+    });
+}
+
+function renderProfessions(details) {
+  const professions = details.professions && typeof details.professions === "object"
+    ? details.professions
+    : null;
+
+  if (!professions) {
+    ui.professions.grid.innerHTML = '<p class="muted">The API sent no professions for this character.</p>';
+    return;
+  }
+
+  const known = Object.keys(PROFESSION_LABELS).filter((key) => professions[key]);
+  const extra = Object.keys(professions).filter((key) => !(key in PROFESSION_LABELS));
+  const keys = known.concat(extra);
+
+  ui.professions.grid.innerHTML = "";
+
+  for (const key of keys) {
+    const entry = professions[key] || {};
+    const level = Number(entry.level) || 1;
+    const percent = Math.max(0, Math.min(100, Number(entry.xpPercent) || 0));
+
+    const row = document.createElement("div");
+    row.className = "prof-row" + (level >= 100 ? " is-max" : "");
+    row.title =
+      (PROFESSION_LABELS[key] || key) + ": level " + level + ", " + percent + "% to the next level";
+
+    const name = document.createElement("span");
+    name.className = "prof-name";
+    name.textContent = PROFESSION_LABELS[key] || key;
+
+    const bar = document.createElement("span");
+    bar.className = "prof-bar";
+    const fill = document.createElement("i");
+    fill.style.width = level >= 100 ? "100%" : percent + "%";
+    bar.appendChild(fill);
+
+    const value = document.createElement("span");
+    value.className = "prof-level";
+    value.textContent = "Lv " + level;
+
+    row.append(name, bar, value);
+    ui.professions.grid.appendChild(row);
+  }
+}
+
+function renderQuestProgress(completed) {
+  const total = totalQuests();
+  const percent = total ? Math.min(100, (completed.size / total) * 100) : 0;
+
+  ui.questProgress.bar.style.width = percent.toFixed(1) + "%";
+  ui.questProgress.text.textContent =
+    completed.size + " of " + total + " quests done (" + Math.round(percent) + "%)";
+}
+
+/* A short line of the XP percent this session, so a long grind shows on screen. */
+function pushXpSample(level, percent) {
+  if (state.sessionLevel !== level || state.xpSamples.length === 0) {
+    state.sessionLevel = level;
+    state.xpSamples = [];
+    state.sessionStartPercent = percent;
+  }
+
+  const last = state.xpSamples[state.xpSamples.length - 1];
+  if (!last || Math.abs(last.value - percent) > 0.0001) {
+    state.xpSamples.push({ value: percent });
+    if (state.xpSamples.length > SPARK_SAMPLES) state.xpSamples.shift();
+  }
+
+  renderSpark();
+}
+
+function renderSpark() {
+  const samples = state.xpSamples;
+  const lastValue = samples.length ? samples[samples.length - 1].value : state.sessionStartPercent;
+  const gain = lastValue - state.sessionStartPercent;
+
+  ui.session.gain.textContent = (gain >= 0 ? "+" : "") + gain.toFixed(2) + "%";
+
+  if (samples.length < 2) {
+    // One flat line, so the chart has a shape before the second reading.
+    ui.session.line.setAttribute("points", "0,23 240,23");
+    return;
+  }
+
+  const values = samples.map((sample) => sample.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const width = 240;
+  const height = 46;
+  const pad = 5;
+
+  const points = samples.map((sample, index) => {
+    const x = (index / (samples.length - 1)) * width;
+    const y = height - pad - ((sample.value - min) / span) * (height - pad * 2);
+    return x.toFixed(1) + "," + y.toFixed(1);
+  });
+
+  ui.session.line.setAttribute("points", points.join(" "));
+}
+
 /* ---------- actions ---------- */
 
 async function loadCharacters() {
@@ -736,6 +1101,13 @@ async function loadCharacters() {
     state.characters = characters;
     state.activeQuest = "";
     rememberName(name);
+
+    state.sessionLevel = 0;
+    state.xpSamples = [];
+    state.avatarName = "";
+    setAvatar(name);
+    ui.profile.name.textContent = name;
+    ui.profile.line.textContent = "Press Start Dashboard to load this character.";
     ui.menu.innerHTML = "";
 
     for (const [id, character] of Object.entries(characters)) {
@@ -864,6 +1236,13 @@ async function updateDashboard() {
     ui.cards.mobsNeeded.textContent = mobsNeeded > 0 ? numberFormat.format(mobsNeeded) : "—";
 
     showQuestSummary(nextQuest);
+    renderProfile(details, completed);
+    renderStats(details);
+    renderSkills(details);
+    renderDungeons(details);
+    renderProfessions(details);
+    renderQuestProgress(completed);
+    pushXpSample(level, xpPercent);
     showNextSteps(nextQuest, mob, mobsNeeded, {
       level,
       into: xpInto,

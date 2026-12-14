@@ -53,6 +53,33 @@
     </div>
   </section>
 
+  <section class="profile" id="profile">
+    <div class="avatar-wrap" id="avatarWrap">
+      <img id="profileAvatar" class="avatar" alt="" width="76" height="76" hidden>
+      <span id="profileInitials" class="avatar-fallback" aria-hidden="true">?</span>
+    </div>
+
+    <div class="profile-id">
+      <p class="profile-name" id="profileName">No character loaded</p>
+      <p class="profile-line" id="profileLine">Type your Minecraft name and press Load Characters.</p>
+      <div class="profile-chips">
+        <span class="p-chip"><span class="p-key">Level</span><b id="profileLevel">&mdash;</b></span>
+        <span class="p-chip"><span class="p-key">Total level</span><b id="profileTotal">&mdash;</b></span>
+        <span class="p-chip"><span class="p-key">Quests</span><b id="profileQuests">&mdash;</b></span>
+        <span class="p-chip"><span class="p-key">Playtime</span><b id="profilePlaytime">&mdash;</b></span>
+        <span class="p-chip"><span class="p-key">Dungeons</span><b id="profileDungeons">&mdash;</b></span>
+      </div>
+    </div>
+
+    <div class="ring" role="img" aria-label="Content completion">
+      <svg viewBox="0 0 120 120" width="112" height="112" aria-hidden="true">
+        <circle class="ring-track" cx="60" cy="60" r="52"></circle>
+        <circle id="ringBar" class="ring-bar" cx="60" cy="60" r="52"></circle>
+      </svg>
+      <div class="ring-label"><b id="ringValue">&mdash;</b><span>quests</span></div>
+    </div>
+  </section>
+
   <section class="panel next-up" id="nextUp">
     <h2>What to do next</h2>
     <div class="next-grid">
@@ -82,6 +109,16 @@
     </div>
   </section>
 
+  <section class="panel stats-panel" aria-live="polite">
+    <h2 class="panel-title">Career stats</h2>
+    <div class="stat-tiles" id="statTiles">
+      <div class="stat"><span class="stat-value">&mdash;</span><span class="stat-label">Playtime</span></div>
+      <div class="stat"><span class="stat-value">&mdash;</span><span class="stat-label">Mobs killed</span></div>
+      <div class="stat"><span class="stat-value">&mdash;</span><span class="stat-label">Chests found</span></div>
+      <div class="stat"><span class="stat-value">&mdash;</span><span class="stat-label">Blocks walked</span></div>
+    </div>
+  </section>
+
   <section class="grid" id="cards" aria-live="polite">
 
     <article class="card card-char">
@@ -99,6 +136,14 @@
       <p id="xpPercent" class="xp-value">&mdash;</p>
       <p class="xp-caption">Current XP percentage</p>
       <div class="bar"><span id="xpBar" style="width:0%"></span></div>
+
+      <div class="spark-wrap">
+        <p class="spark-label">XP this session <b id="sessionGain">+0.00%</b></p>
+        <svg id="xpSpark" class="spark" viewBox="0 0 240 46" preserveAspectRatio="none" aria-hidden="true">
+          <polyline id="sparkLine" points=""></polyline>
+        </svg>
+      </div>
+
       <dl>
         <dt>XP in this level</dt><dd id="xpNow">&mdash;</dd>
         <dt>XP until next level</dt><dd id="xpRemaining">&mdash;</dd>
@@ -118,6 +163,31 @@
         <dt>Estimated Mobs Needed</dt><dd id="mobsNeeded">&mdash;</dd>
       </dl>
     </article>
+
+    <article class="card card-skill">
+      <h2>Skill Points</h2>
+      <p class="skill-total">Total <b id="skillTotal">&mdash;</b></p>
+      <ul class="skill-list" id="skillList">
+        <li class="muted">Start the dashboard to load your skills.</li>
+      </ul>
+      <p class="xp-hint">Points spent in each skill tree.</p>
+    </article>
+
+    <article class="card card-dungeon">
+      <h2>Dungeons and Raids</h2>
+      <p class="dungeon-total" id="dungeonTotal">Start the dashboard to load your runs.</p>
+      <ul class="dungeon-list" id="dungeonList">
+        <li class="muted">Each dungeon and how many times you finished it.</li>
+      </ul>
+      <p class="xp-hint">Counts come from the Wynncraft character data.</p>
+    </article>
+
+    <section class="panel prof-panel">
+      <h2 class="panel-title">Professions</h2>
+      <div class="prof-grid" id="profGrid">
+        <p class="muted">Start the dashboard to load your professions.</p>
+      </div>
+    </section>
 
     <article class="card card-quest" id="questCard">
       <div class="quest-top">
@@ -141,6 +211,11 @@
         <span class="meta-chip"><span class="meta-key">Start</span><b id="questWhere">&mdash;</b></span>
         <span class="meta-chip"><span class="meta-key">Length</span><b id="questLength">&mdash;</b></span>
         <span class="meta-chip"><span class="meta-key">Completed</span><b id="questDone">&mdash;</b></span>
+      </div>
+
+      <div class="quest-progress">
+        <div class="qp-bar"><span id="questProgressBar" style="width:0%"></span></div>
+        <p class="qp-text" id="questProgressText">Quest progress loads with the dashboard.</p>
       </div>
 
       <p id="questSpot" class="quest-spot" hidden></p>
