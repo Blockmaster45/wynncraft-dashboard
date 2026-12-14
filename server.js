@@ -423,6 +423,76 @@ async function questVideos(questName) {
   });
 }
 
+/* ---------- cave grind spots (name, level band, coordinates) ---------- */
+
+/* The wiki "Caves" page lists every cave with its coordinates and suggested
+   level. That table is the source for the grind spot, so the numbers match the
+   version of the game the wiki describes. */
+function parseCaves(text) {
+  const spots = [];
+
+  // The page has more than one table shape. The main list is
+  // name / type / map link / region / level / ..., and the grind list is
+  // name / type / level / map link / region / chests / mobs. Find the map link
+  // and the level first, then read the cells around them.
+  for (const row of text.replace(/\r/g, "").split(/\n\|-\n?/)) {
+    const cells = row.split(/\n\s*\|\s*/);
+    if (cells.length < 5) continue;
+
+    // The first cell still carries the leading table pipe.
+    cells[0] = cells[0].replace(/^\s*\|?\s*/, "");
+
+    const mapIndex = cells.findIndex((cell) => /MapLink/i.test(cell));
+    if (mapIndex < 0) continue;
+
+    const mapMatch = cells[mapIndex].match(/\|x=(-?\d+)\|y=(-?\d+)\|z=(-?\d+)/i);
+    if (!mapMatch) continue;
+
+    const levelIndex = cells.findIndex(
+      (cell, index) => index !== mapIndex && /^\d{1,3}\s*(?:[-\u2013]\s*\d{1,3})?$/.test(cell.trim())
+    );
+    if (levelIndex < 0) continue;
+
+    const levelMatch = cells[levelIndex].trim().match(/(\d{1,3})\s*(?:[-\u2013]\s*(\d{1,3}))?/);
+    const min = Number(levelMatch[1]);
+    const max = Number(levelMatch[2] || levelMatch[1]);
+
+    const name = wikiClean(cells[0]);
+    if (!name) continue;
+
+    const mobCell = cells.length >= 9 ? cells[cells.length - 2] : cells[cells.length - 1];
+    const mobs = [...mobCell.matchAll(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g)]
+      .map((match) => (match[2] || match[1]).replace(/&nbsp;/g, " ").replace(/<[^>]+>/g, "").trim())
+      .filter(Boolean);
+
+    spots.push({
+      name,
+      type: wikiClean(cells[1] || ""),
+      x: Number(mapMatch[1]),
+      z: Number(mapMatch[3]),
+      region: wikiClean(cells[mapIndex + 1] || "").replace(/^\s*\|\s*/, ""),
+      min,
+      max,
+      mobs: [...new Set(mobs)].slice(0, 4)
+    });
+  }
+
+  return spots;
+}
+
+async function caveSpots() {
+  return cached("caves", async () => {
+    const url = WIKI + "/api.php?action=parse&format=json&prop=wikitext&page=Caves";
+    const response = await fetch(url, { headers: WIKI_HEADERS });
+    if (!response.ok) throw new Error("Wiki request failed " + response.status);
+
+    const data = await response.json();
+    if (data.error) throw new Error("Wiki error: " + (data.error.info || data.error.code));
+
+    return parseCaves(data.parse.wikitext["*"] || "");
+  });
+}
+
 /* ---------- static files ---------- */
 
 function staticFile(url) {
@@ -444,6 +514,14 @@ const server = Bun.serve({
   async fetch(request) {
     const url = new URL(request.url);
     const path = url.pathname;
+
+    if (path === "/api/caves") {
+      try {
+        return jsonResponse(200, { caves: await caveSpots() });
+      } catch (error) {
+        return jsonResponse(502, { error: error.message });
+      }
+    }
 
     if (path === "/api/quests") {
       try {

@@ -2,7 +2,8 @@
 
 A small website that reads your Wynncraft character and shows what to do next:
 your exact XP, the best grind spot near your level, and the next quest with its
-steps, coordinates and video guides. It updates every second.
+steps, coordinates and video guides. The clock ticks every second and the data is
+re-read every 15 seconds.
 
 It runs on your own computer. No account, no sign-up, no key.
 
@@ -51,11 +52,15 @@ the videos are not in any JSON API either, so the server reads the wiki and YouT
 | Route | What it returns |
 | --- | --- |
 | `/api/v3/...` | Passed through to `api.wynncraft.com/v3/...` |
+| `/api/caves` | Every cave: name, type, level, region, coordinates, mobs |
 | `/api/quests` | Every quest: name, level, starter NPC, location, length |
 | `/api/quest/<name>` | Steps, coordinates, wiki link and 3 YouTube videos |
 
 - Quest steps and coordinates come from `wynncraft.wiki.gg`. The answer is cached for
   one hour.
+- The grind spot comes from the wiki `Caves` page. The page lists every cave with its
+  coordinates, its region and the level it is made for. The page picks the cave whose
+  level is closest to your character.
 - Videos come from a YouTube search for `"<quest name> Wynncraft quest guide"`. Only
   results with "Wynncraft" in the title are kept.
 - XP needed per level comes from the wiki XP chart. The percentage is the API `xp`
@@ -70,8 +75,12 @@ It needs a small server, on your computer or on a host that runs Bun.
   the number can be off until the chart is updated.
 - **API delay**: the Wynncraft API saves characters now and then, so it can run a few
   minutes behind the game. The XP card shows this note.
-- **Quest coordinates**: the same numbers the wiki shows for each quest stage. The wiki
-  is written by players, so it can be behind a game update.
+- **Refresh speed**: the clock ticks every second, but the API is asked every 15 seconds.
+  Asked every second, it answers `429 Too many requests`. After a `429` the page waits
+  about a minute and then tries again.
+- **Grind spot coordinates**: they are the cave entrances on the wiki `Caves` page, so
+  they match the world map. The wiki is written by players, so it can be behind a game
+  update.
 - **Videos**: the top search results, not hand checked. `[OLD]` or `[OUTDATED]` in a
   title means the video was made before a game update.
 - **XP per mob and the kill count**: estimates. The game does not publish mob XP.

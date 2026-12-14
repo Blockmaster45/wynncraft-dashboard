@@ -3,6 +3,11 @@
 const API = "/api/v3";
 const REFRESH_SECONDS = 1;
 
+// The Wynncraft API answers "429 Too many requests" when it is asked too often,
+// so keep a gap between real requests even while the page redraws every second.
+const FETCH_GAP_MS = 15000;
+const SLOW_DOWN_MS = 60000;
+
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 const TIME_ZONE_LABEL = TIME_ZONE.split("/").pop().replace(/_/g, " ");
 
@@ -85,7 +90,7 @@ const ui = {
     mobRange: el("mobRange"),
     mobLocation: el("mobLocation"),
     mobCoords: el("mobCoords"),
-    mobScroll: el("mobScroll"),
+    mobCave: el("mobCave"),
     mobXp: el("mobXp"),
     mobsNeeded: el("mobsNeeded"),
     runState: el("runState"),
@@ -132,6 +137,10 @@ const state = {
   questOverride: "",
   questHighlight: 0,
   questToken: 0,
+  caves: null,
+  cavesTried: false,
+  lastFetchAt: 0,
+  fetchPauseUntil: 0,
   loadToken: 0,
   updateToken: 0
 };
@@ -228,16 +237,85 @@ function pickNextQuest(level, completed) {
   return sorted.find((quest) => quest.level >= level) || sorted[0];
 }
 
+/* The wiki cave list is the source of the grind spot. Each cave carries its own
+   coordinates and suggested level, so the numbers on the card come from the wiki
+   and not from a table written by hand. */
+async function loadCaves() {
+  if (state.caves || state.cavesTried) return;
+  state.cavesTried = true;
+
+  try {
+    const response = await fetch("/api/caves");
+    if (!response.ok) throw new Error("cave list failed " + response.status);
+    const data = await response.json();
+    const list = Array.isArray(data.caves) ? data.caves : [];
+    if (list.length) state.caves = list;
+  } catch (error) {
+    state.caves = null;
+  }
+}
+
+function bandXp(level) {
+  const band = GRIND_SPOTS.find((spot) => spot.min <= level && level <= spot.max);
+  return band ? band.xp : GRIND_SPOTS[GRIND_SPOTS.length - 1].xp;
+}
+
+/* Pick the cave whose suggested level is closest to the character level. */
+function caveSpot(level) {
+  const caves = Array.isArray(state.caves) ? state.caves : [];
+  const usable = caves.filter(
+    (cave) => Number.isFinite(cave.x) && Number.isFinite(cave.z) && Number.isFinite(cave.min)
+  );
+  if (!usable.length) return null;
+
+  const fits = usable.filter((cave) => cave.min - 3 <= level && level <= cave.max + 3);
+  const pool = fits.length ? fits : usable;
+
+  const cave = pool
+    .slice()
+    .sort((a, b) => {
+      const da = Math.abs((a.min + a.max) / 2 - level);
+      const db = Math.abs((b.min + b.max) / 2 - level);
+      if (da !== db) return da - db;
+      return b.min - a.min;
+    })[0];
+
+  const mobs = Array.isArray(cave.mobs) && cave.mobs.length ? cave.mobs.slice(0, 3).join(", ") : "";
+
+  return {
+    mob: mobs || cave.name,
+    level: cave.min === cave.max ? "Lv " + cave.min : "Lv " + cave.min + "-" + cave.max,
+    where: cave.region || cave.name,
+    cave: cave.name + (cave.type ? " (" + cave.type + ")" : ""),
+    coords: [cave.x, cave.z],
+    min: cave.min,
+    max: cave.max,
+    xp: bandXp(level)
+  };
+}
+
 /* Use the spot for the character's own level band. A spot with lower mobs
    gives less XP, even when its listed value is higher. */
 function getBestMob(level) {
+  const fromWiki = caveSpot(level);
+  if (fromWiki) return fromWiki;
+
   const fits = GRIND_SPOTS.filter((spot) => spot.min <= level && level <= spot.max);
-  if (fits.length) return fits[0];
+  const band =
+    fits[0] ||
+    GRIND_SPOTS.filter((spot) => spot.min <= level).pop() ||
+    GRIND_SPOTS[0];
 
-  const below = GRIND_SPOTS.filter((spot) => spot.min <= level);
-  if (below.length) return below[below.length - 1];
-
-  return GRIND_SPOTS[0];
+  return {
+    mob: band.mob,
+    level: band.min + "-" + band.max,
+    where: band.location,
+    cave: band.scroll,
+    coords: band.coords,
+    min: band.min,
+    max: band.max,
+    xp: band.xp
+  };
 }
 
 /* XP needed to reach the next level. Null at the level cap. */
@@ -578,8 +656,7 @@ function showNextSteps(quest, mob, mobsNeeded, xp) {
 
   ui.next.grindTitle.textContent = "Kill: " + mob.mob;
   ui.next.grindDetail.textContent =
-    mob.location + " (X " + mob.coords[0] + ", Z " + mob.coords[1] + "). Teleport with the " +
-    mob.scroll + ". " +
+    mob.where + " (X " + mob.coords[0] + ", Z " + mob.coords[1] + "). " +
     (mobsNeeded > 0
       ? "About " + numberFormat.format(mobsNeeded) + " kills finish the level."
       : "This level needs no more XP.");
@@ -678,6 +755,24 @@ async function updateDashboard() {
   if (!characterId) return;
 
   const token = ++state.updateToken;
+  const nowMs = Date.now();
+
+  // The API is paused after a 429, or this tick is too close to the last fetch.
+  if (state.fetchPauseUntil && nowMs < state.fetchPauseUntil) {
+    state.nextUpdateAt = nowMs + REFRESH_SECONDS * 1000;
+    updateCountdown();
+    state.refreshTimer = setTimeout(updateDashboard, REFRESH_SECONDS * 1000);
+    return;
+  }
+
+  if (state.lastFetchAt && nowMs - state.lastFetchAt < FETCH_GAP_MS) {
+    state.nextUpdateAt = state.lastFetchAt + FETCH_GAP_MS;
+    updateCountdown();
+    state.refreshTimer = setTimeout(updateDashboard, REFRESH_SECONDS * 1000);
+    return;
+  }
+
+  state.lastFetchAt = nowMs;
 
   try {
     const details = await apiGet(
@@ -714,6 +809,7 @@ async function updateDashboard() {
     const chosen = state.questOverride ? questByName(state.questOverride) : null;
     const nextQuest = chosen || pickNextQuest(level, completed);
 
+    await loadCaves();
     const mob = getBestMob(level);
     const mobsNeeded = Math.ceil(xpRemaining / Math.max(mob.xp, 1));
 
@@ -740,10 +836,10 @@ async function updateDashboard() {
     ui.cards.xpRemaining.textContent = xpNeeded ? numberFormat.format(xpRemaining) : "—";
 
     ui.cards.mobName.textContent = mob.mob;
-    ui.cards.mobRange.textContent = mob.min + "-" + mob.max;
-    ui.cards.mobLocation.textContent = mob.location;
+    ui.cards.mobRange.textContent = mob.level;
+    ui.cards.mobLocation.textContent = mob.where;
+    ui.cards.mobCave.textContent = mob.cave;
     ui.cards.mobCoords.textContent = "X " + mob.coords[0] + ", Z " + mob.coords[1];
-    ui.cards.mobScroll.textContent = mob.scroll;
     ui.cards.mobXp.textContent = numberFormat.format(mob.xp);
     ui.cards.mobsNeeded.textContent = mobsNeeded > 0 ? numberFormat.format(mobsNeeded) : "—";
 
@@ -769,8 +865,18 @@ async function updateDashboard() {
     setStatus((nickname ? "Live data loaded for " + nickname + "." : "Live data loaded.") + questSource, "ok");
   } catch (error) {
     if (token !== state.updateToken) return;
-    setStatus("Dashboard update failed: " + error.message, "error");
-    state.nextUpdateAt = Date.now() + REFRESH_SECONDS * 1000;
+
+    if (/429|too many requests/i.test(error.message)) {
+      state.fetchPauseUntil = Date.now() + SLOW_DOWN_MS;
+      state.nextUpdateAt = Date.now() + REFRESH_SECONDS * 1000;
+      setStatus(
+        "The Wynncraft API asked the page to slow down. It tries again in about a minute.",
+        "error"
+      );
+    } else {
+      setStatus("Dashboard update failed: " + error.message, "error");
+      state.nextUpdateAt = Date.now() + REFRESH_SECONDS * 1000;
+    }
   }
 
   updateCountdown();
