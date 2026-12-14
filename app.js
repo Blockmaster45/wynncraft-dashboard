@@ -165,11 +165,15 @@ const state = {
   cavesTried: false,
   scrolls: null,
   scrollsTried: false,
+  scrollTries: 0,
   lastFetchAt: 0,
   fetchPauseUntil: 0,
   loadToken: 0,
   updateToken: 0,
   avatarName: "",
+  currentMob: null,
+  currentLevel: 0,
+  currentSpot: null,
   xpSamples: [],
   sessionStartPercent: 0,
   sessionLevel: 0,
@@ -233,7 +237,12 @@ async function apiGet(path) {
     } catch {
       /* the body is plain text */
     }
-    throw new Error("API error " + response.status + ": " + String(detail).slice(0, 250));
+    // The API adds an internal code such as "[WAPI4]" to its text. Players do not need it.
+    const clean = String(detail).replace(/\s*\[WAPI\d+\]/gi, "").trim();
+    const error = new Error(clean.slice(0, 250) || "Request failed " + response.status);
+    // Keep the status, so a rate limit is still recognised when the text changes.
+    error.status = response.status;
+    throw error;
   }
 
   return response.json();
@@ -321,8 +330,43 @@ async function loadScrolls() {
     const list = Array.isArray(data.scrolls) ? data.scrolls : [];
     if (list.length) state.scrolls = list;
   } catch (error) {
+    // A failed read is tried again, but not forever.
     state.scrolls = null;
+    state.scrollTries += 1;
+    state.scrollsTried = state.scrollTries >= 3;
   }
+
+  // The server reads 36 wiki pages the first time, so the lines fill in later.
+  refreshScrollLines();
+}
+
+function refreshScrollLines() {
+  if (state.currentMob) renderScrollRow(state.currentMob);
+  if (state.currentSpot) renderSpot(state.currentSpot);
+}
+
+function renderScrollRow(mob) {
+  if (!mob) return;
+
+  const scroll = nearestScroll(mob.coords[0], mob.coords[1]);
+
+  if (scroll) {
+    ui.cards.mobScroll.textContent = scrollText(scroll);
+    ui.cards.mobScroll.title = "This scroll takes you to X " + scroll.x + ", Z " + scroll.z + ".";
+    return;
+  }
+
+  ui.cards.mobScroll.title = "";
+
+  if (!state.scrolls) {
+    ui.cards.mobScroll.textContent = "Loading the scroll list...";
+    return;
+  }
+
+  const fallback = bandScroll(state.currentLevel);
+  ui.cards.mobScroll.textContent = fallback
+    ? fallback + " (the wiki gives no distance for it)"
+    : "No scroll found for this area.";
 }
 
 /* The scroll nearest to the spot, in a straight line on the map. */
@@ -410,7 +454,7 @@ function getBestMob(level) {
     mob: band.mob,
     level: band.min + "-" + band.max,
     where: band.location,
-    cave: band.scroll,
+    cave: band.location,
     coords: band.coords,
     min: band.min,
     max: band.max,
@@ -572,6 +616,7 @@ function renderStepLine(line) {
 
 function renderSpot(spot) {
   if (!spot) {
+    state.currentSpot = null;
     ui.quest.spot.hidden = true;
     ui.quest.spot.textContent = "";
     return;
@@ -585,6 +630,8 @@ function renderSpot(spot) {
   coord.className = "coord";
   coord.textContent =
     "X " + spot.x + (spot.y === null ? "" : "  Y " + spot.y) + "  Z " + spot.z;
+
+  state.currentSpot = spot;
 
   ui.quest.spot.textContent = "";
   ui.quest.spot.append(label, coord);
@@ -691,7 +738,7 @@ async function loadQuestDetails(name, force) {
   if (!force && state.activeQuest === name) return;
 
   // The start point of a quest also shows its nearest scroll.
-  await loadScrolls();
+  loadScrolls();
 
   if (name === ALL_QUESTS_DONE) {
     state.activeQuest = name;
@@ -1224,6 +1271,8 @@ function renderRoster() {
 function selectCharacter(id) {
   if (!id || id === ui.menu.value) return;
 
+  const entry = state.roster.find((item) => item.id === id);
+
   ui.menu.value = id;
   state.activeQuest = "";
   state.sessionCharacter = "";
@@ -1232,7 +1281,14 @@ function selectCharacter(id) {
   state.forceFetch = true;
   renderRoster();
 
-  if (state.running) updateDashboard();
+  if (state.running) {
+    updateDashboard();
+  } else {
+    setStatus(
+      "Picked " + prettyClass(entry ? entry.type : "character") + ". Press Start Dashboard.",
+      "ok"
+    );
+  }
 }
 
 /* A short line of the XP percent this session, so a long grind shows on screen. */
@@ -1379,7 +1435,8 @@ async function updateDashboard() {
 
   // The API is paused after a 429, or this tick is too close to the last fetch.
   if (state.fetchPauseUntil && nowMs < state.fetchPauseUntil) {
-    state.nextUpdateAt = nowMs + REFRESH_SECONDS * 1000;
+    // The countdown shows the real restart time, not a second from now.
+    state.nextUpdateAt = state.fetchPauseUntil;
     updateCountdown();
     state.refreshTimer = setTimeout(updateDashboard, REFRESH_SECONDS * 1000);
     return;
@@ -1411,6 +1468,9 @@ async function updateDashboard() {
     }
   }
   state.cyclePending = false;
+
+  // The quest ring needs the full quest list, so wait for it once.
+  await loadQuestIndex();
 
   state.lastFetchAt = nowMs;
 
@@ -1450,9 +1510,11 @@ async function updateDashboard() {
     const nextQuest = chosen || pickNextQuest(level, completed);
 
     await loadCaves();
-    await loadScrolls();
+    loadScrolls();
     const mob = getBestMob(level);
     const mobsNeeded = Math.ceil(xpRemaining / Math.max(mob.xp, 1));
+    state.currentMob = mob;
+    state.currentLevel = level;
     const scroll = nearestScroll(mob.coords[0], mob.coords[1]);
 
     ui.cards.username.textContent = state.username;
@@ -1482,15 +1544,7 @@ async function updateDashboard() {
     ui.cards.mobLocation.textContent = mob.where;
     ui.cards.mobCave.textContent = mob.cave;
     ui.cards.mobCoords.textContent = "X " + mob.coords[0] + ", Z " + mob.coords[1];
-    const fallbackScroll = bandScroll(level);
-    ui.cards.mobScroll.textContent = scroll
-      ? scrollText(scroll)
-      : fallbackScroll
-        ? fallbackScroll + " (the wiki scroll list did not load, so there is no distance)"
-        : "The wiki scroll list did not load. Try Start Dashboard again in a minute.";
-    ui.cards.mobScroll.title = scroll
-      ? "This scroll takes you to X " + scroll.x + ", Z " + scroll.z + "."
-      : "";
+    renderScrollRow(mob);
     ui.cards.mobXp.textContent = numberFormat.format(mob.xp);
     ui.cards.mobsNeeded.textContent = mobsNeeded > 0 ? numberFormat.format(mobsNeeded) : "—";
 
@@ -1520,7 +1574,11 @@ async function updateDashboard() {
     const now = new Date();
     ui.cards.lastUpdated.textContent = timeInZone(now);
 
-    state.nextUpdateAt = Date.now() + REFRESH_SECONDS * 1000;
+    // The next real request comes after the gap, so show that time.
+    state.nextUpdateAt = Math.max(
+      Date.now() + REFRESH_SECONDS * 1000,
+      state.lastFetchAt + FETCH_GAP_MS
+    );
 
     const questSource = state.questIndex ? "" : " (quest list fallback: " + state.questIndexError + ")";
     const index = state.roster.findIndex((item) => item.id === characterId);
@@ -1534,9 +1592,9 @@ async function updateDashboard() {
   } catch (error) {
     if (token !== state.updateToken) return;
 
-    if (/429|too many requests/i.test(error.message)) {
+    if (error.status === 429 || /429|too many requests/i.test(error.message)) {
       state.fetchPauseUntil = Date.now() + SLOW_DOWN_MS;
-      state.nextUpdateAt = Date.now() + REFRESH_SECONDS * 1000;
+      state.nextUpdateAt = state.fetchPauseUntil;
       setStatus(
         "The Wynncraft API asked the page to slow down. It tries again in about a minute.",
         "error"
@@ -1579,8 +1637,10 @@ function startDashboard() {
   state.running = true;
   ui.start.disabled = true;
   ui.stop.disabled = false;
-  ui.cards.runState.textContent =
-    REFRESH_SECONDS === 1 ? "Running (every second)" : "Running (every " + REFRESH_SECONDS + "s)";
+  ui.cards.runState.textContent = "Running";
+
+  // Start the scroll list early: the first read of the wiki is the slow one.
+  loadScrolls();
 
   state.tickTimer = setInterval(updateCountdown, 1000);
   updateDashboard();
@@ -1694,8 +1754,7 @@ window.addEventListener("beforeunload", () => {
 });
 
 ui.cards.timeZone.textContent = TIME_ZONE_LABEL;
-ui.cards.refreshRate.textContent =
-  REFRESH_SECONDS === 1 ? "Every second" : "Every " + REFRESH_SECONDS + " seconds";
+ui.cards.refreshRate.textContent = "Clock 1 s · data 15 s";
 
 updateCountdown();
 

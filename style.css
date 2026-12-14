@@ -249,6 +249,36 @@ select:disabled { color: var(--faint); }
   border-color: rgba(239, 143, 143, 0.5);
 }
 
+.how-to {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 22px;
+  margin: 0 0 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.how-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.how-step b {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1px solid rgba(92, 203, 164, 0.42);
+  border-radius: 50%;
+  background: rgba(92, 203, 164, 0.15);
+  color: #a8e8cf;
+  font-size: 10px;
+  font-weight: 700;
+}
+
 .status {
   grid-column: 1 / -1;
   margin: 0;
@@ -1539,7 +1569,8 @@ select:disabled { color: var(--faint); }
 
 .roster {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  /* auto-fill keeps a single card at its own width instead of stretching it. */
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 11px;
 }
 

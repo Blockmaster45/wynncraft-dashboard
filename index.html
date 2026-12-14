@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wynncraft Live Character Dashboard</title>
+<meta name="description" content="Live Wynncraft level, exact XP, grind spot with coordinates, nearest teleport scroll and a quest walkthrough for every character on an account.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,7 +15,7 @@
       <span class="brand-mark" aria-hidden="true"></span>
       <div class="brand-text">
         <h1>Wynncraft Live Character Dashboard</h1>
-        <p class="sub">Live level, XP, grind spot and quest data from the Wynncraft API.</p>
+        <p class="sub">Level, XP, grind spot, nearest scroll and quest help, from live Wynncraft data.</p>
       </div>
     </div>
   </div>
@@ -23,6 +24,12 @@
 <main class="wrap">
 
   <section class="panel controls">
+    <p class="how-to">
+      <span class="how-step"><b>1</b> Type your Minecraft name and press Load Characters.</span>
+      <span class="how-step"><b>2</b> Pick your character.</span>
+      <span class="how-step"><b>3</b> Press Start Dashboard.</span>
+    </p>
+
     <div class="field">
       <label for="username">Minecraft Name</label>
       <input id="username" type="text" placeholder="Your Minecraft name" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -48,7 +55,7 @@
       <div class="meta-item"><span class="meta-label">State</span><span class="meta-value" id="runState">Stopped</span></div>
       <div class="meta-item"><span class="meta-label">Last updated</span><span class="meta-value" id="lastUpdated">&mdash;</span></div>
       <div class="meta-item"><span class="meta-label">Next update</span><span class="meta-value" id="nextUpdate">&mdash;</span></div>
-      <div class="meta-item"><span class="meta-label">Refresh rate</span><span class="meta-value" id="refreshRate">Every second</span></div>
+      <div class="meta-item"><span class="meta-label">Updates</span><span class="meta-value" id="refreshRate">&mdash;</span></div>
       <div class="meta-item"><span class="meta-label">Time zone</span><span class="meta-value" id="timeZone">&mdash;</span></div>
     </div>
   </section>
@@ -136,7 +143,7 @@
   <section class="grid" id="cards" aria-live="polite">
 
     <article class="card card-char">
-      <h2>Character</h2>
+      <h2>Your character</h2>
       <dl>
         <dt>Username</dt><dd id="charUsername">&mdash;</dd>
         <dt>Class</dt><dd id="charClass">&mdash;</dd>
@@ -146,9 +153,9 @@
     </article>
 
     <article class="card card-xp">
-      <h2>Live XP Information</h2>
+      <h2>XP right now</h2>
       <p id="xpPercent" class="xp-value">&mdash;</p>
-      <p class="xp-caption">Current XP percentage</p>
+      <p class="xp-caption">Of the XP this level needs</p>
       <div class="bar"><span id="xpBar" style="width:0%"></span></div>
 
       <div class="spark-wrap">
@@ -166,21 +173,21 @@
     </article>
 
     <article class="card card-mob">
-      <h2>Mobs Close To Your Level</h2>
+      <h2>Where to grind</h2>
       <dl>
         <dt>Mob</dt><dd id="mobName">&mdash;</dd>
-        <dt>Mob Level</dt><dd id="mobRange">&mdash;</dd>
-        <dt>Where To Find Them</dt><dd id="mobLocation">&mdash;</dd>
+        <dt>Mob level</dt><dd id="mobRange">&mdash;</dd>
+        <dt>Where to find it</dt><dd id="mobLocation">&mdash;</dd>
         <dt>Cave</dt><dd id="mobCave">&mdash;</dd>
         <dt>Coordinates</dt><dd id="mobCoords">&mdash;</dd>
         <dt>Nearest scroll</dt><dd id="mobScroll">&mdash;</dd>
-        <dt>Estimated XP Per Mob</dt><dd id="mobXp">&mdash;</dd>
-        <dt>Estimated Mobs Needed</dt><dd id="mobsNeeded">&mdash;</dd>
+        <dt>XP per mob (estimate)</dt><dd id="mobXp">&mdash;</dd>
+        <dt>Kills to next level (estimate)</dt><dd id="mobsNeeded">&mdash;</dd>
       </dl>
     </article>
 
     <article class="card card-skill">
-      <h2>Skill Points</h2>
+      <h2>Skill points</h2>
       <p class="skill-total">Total <b id="skillTotal">&mdash;</b></p>
       <ul class="skill-list" id="skillList">
         <li class="muted">Start the dashboard to load your skills.</li>
@@ -189,7 +196,7 @@
     </article>
 
     <article class="card card-dungeon">
-      <h2>Dungeons and Raids</h2>
+      <h2>Dungeons and raids</h2>
       <p class="dungeon-total" id="dungeonTotal">Start the dashboard to load your runs.</p>
       <ul class="dungeon-list" id="dungeonList">
         <li class="muted">Each dungeon and how many times you finished it.</li>
@@ -207,7 +214,7 @@
     <article class="card card-quest" id="questCard">
       <div class="quest-top">
         <div class="quest-id">
-          <h2>Quest Walkthrough</h2>
+          <h2>Quest walkthrough</h2>
           <p id="questName" class="quest-title">&mdash;</p>
         </div>
 
@@ -225,7 +232,7 @@
         <span class="meta-chip"><span class="meta-key">Starter NPC</span><b id="questNpc">&mdash;</b></span>
         <span class="meta-chip"><span class="meta-key">Start</span><b id="questWhere">&mdash;</b></span>
         <span class="meta-chip"><span class="meta-key">Length</span><b id="questLength">&mdash;</b></span>
-        <span class="meta-chip"><span class="meta-key">Completed</span><b id="questDone">&mdash;</b></span>
+        <span class="meta-chip"><span class="meta-key">Quests done</span><b id="questDone">&mdash;</b></span>
       </div>
 
       <div class="quest-progress">
@@ -264,7 +271,8 @@
 </main>
 
 <footer class="foot">
-  Data comes from <code>api.wynncraft.com/v3</code> and <code>wynncraft.wiki.gg</code>. The page talks to them through a small local server, because neither allows direct calls from a browser.
+  Data comes from <code>api.wynncraft.com/v3</code> and <code>wynncraft.wiki.gg</code>. A small server reads them for the page, because neither allows a direct call from a browser.
+  <br>Made for players. Not an official Wynncraft page.
 </footer>
 
 <script src="app.js"></script>
