@@ -97,7 +97,7 @@ A screenshot helps. Say what your game shows as well, so the numbers can be comp
 | File | What it does |
 | --- | --- |
 | `index.html` | Page structure and the cards |
-| `style.css` | Violet dark theme |
+| `style.css` | Deep green dark theme |
 | `app.js` | Wynncraft calls, grind spot table, 1 second refresh, quest card |
 | `server.js` | Static files, API proxy, wiki parsing, YouTube search |
 | `start.bat` | Windows launcher |
